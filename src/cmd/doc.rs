@@ -1,56 +1,173 @@
 use crate::client::Client;
 use crate::error::{LithError, Result};
-use crate::parse::{DocTarget, clean_case_query, format_article_cn, parse_case_type, parse_doc_target};
+use crate::parse::{
+    DocTarget, clean_case_query, format_article_cn, parse_case_type, parse_doc_target,
+};
 use crate::project::{FieldSpec, OutputOptions};
-use crate::render::{emit, format_snippets_inline, opt_str, str_or};
+use crate::render::{
+    Mode, case_hit, clip, doc_hit, doc_title, emit, facet_blocks, known, mode, one_line, opt_str,
+    plain_terms, shell_quote, sort_label, str_or,
+};
 use crate::slice::{apply_doc_slice, char_len, deduplicated_cites, slice_chars};
+use crate::term::{Rich, Style, str_width};
+use crate::view::{Block, DistRow, Hit, Para, ParaKind, Table, Tag, View, fmt_ms, fmt_n};
 use serde_json::{Value, json};
 use std::io::{IsTerminal, Read};
 use std::path::Path;
 
 pub const DOC_SEARCH_SPEC: FieldSpec = FieldSpec {
     command: "doc search",
-    top_fields: &["total", "offset", "limit", "sort", "notes", "publication", "hits", "groups", "grouping", "took_ms"],
+    top_fields: &[
+        "total",
+        "offset",
+        "limit",
+        "sort",
+        "notes",
+        "publication",
+        "hits",
+        "groups",
+        "grouping",
+        "took_ms",
+    ],
     item_key: Some("hits"),
     item_fields: &[
-        "pkg", "year", "rid", "doc_id", "web_url", "score", "case_no", "title", "display_title",
-        "title_source", "court", "court_level", "judge_date", "cause", "cause_path", "doc_type",
-        "case_type", "procedure", "province", "city", "county", "body_withheld", "snippets",
+        "pkg",
+        "year",
+        "rid",
+        "doc_id",
+        "web_url",
+        "score",
+        "case_no",
+        "title",
+        "display_title",
+        "title_source",
+        "court",
+        "court_level",
+        "judge_date",
+        "cause",
+        "cause_path",
+        "doc_type",
+        "case_type",
+        "procedure",
+        "province",
+        "city",
+        "county",
+        "body_withheld",
+        "snippets",
     ],
     computed_fields: &[],
 };
 
 pub const CASE_SEARCH_SPEC: FieldSpec = FieldSpec {
     command: "doc search --type",
-    top_fields: &["total", "took_ms", "collections", "categories", "category_counts", "ignored_filters", "hits"],
+    top_fields: &[
+        "total",
+        "took_ms",
+        "collections",
+        "categories",
+        "category_counts",
+        "ignored_filters",
+        "hits",
+    ],
     item_key: Some("hits"),
-    item_fields: &["summary", "preview", "judgments", "web_url", "case_id", "title", "category", "court", "judge_date", "published"],
+    item_fields: &[
+        "summary",
+        "preview",
+        "judgments",
+        "web_url",
+        "case_id",
+        "title",
+        "category",
+        "court",
+        "judge_date",
+        "published",
+    ],
     computed_fields: &["ignored_filters"],
 };
 
 pub const DOC_SHOW_SPEC: FieldSpec = FieldSpec {
     command: "doc show",
     top_fields: &[
-        "took_ms", "pkg", "year", "rid", "doc_id", "body_withheld", "case_no", "title",
-        "display_title", "title_source", "court", "court_inferred", "case_no_inferred",
-        "judge_date", "cause", "cause_path", "causes", "doc_type", "case_type", "procedure",
-        "court_level", "province", "city", "county", "text", "paragraphs", "paragraph_breaks",
-        "sections", "section_spans", "cites", "repairs", "redirected_from",
-        "summary", "source_url", "kind_note", "holding", "details", "references", "judgments",
+        "took_ms",
+        "pkg",
+        "year",
+        "rid",
+        "doc_id",
+        "body_withheld",
+        "case_no",
+        "title",
+        "display_title",
+        "title_source",
+        "court",
+        "court_inferred",
+        "case_no_inferred",
+        "judge_date",
+        "cause",
+        "cause_path",
+        "causes",
+        "doc_type",
+        "case_type",
+        "procedure",
+        "court_level",
+        "province",
+        "city",
+        "county",
+        "text",
+        "paragraphs",
+        "paragraph_breaks",
+        "sections",
+        "section_spans",
+        "cites",
+        "repairs",
+        "redirected_from",
+        "summary",
+        "source_url",
+        "kind_note",
+        "holding",
+        "details",
+        "references",
+        "judgments",
     ],
     item_key: None,
     item_fields: &[],
     computed_fields: &[
-        "web_url", "mode", "selected_text", "selected_sections", "slice_range",
-        "total_chars", "next_cmd", "dedup_cites",
+        "web_url",
+        "mode",
+        "selected_text",
+        "selected_sections",
+        "slice_range",
+        "total_chars",
+        "next_cmd",
+        "dedup_cites",
     ],
 };
 
 pub const DOC_META_SPEC: FieldSpec = FieldSpec {
     command: "doc show --meta",
-    top_fields: &["took_ms", "total", "truncated", "duplicate_doc_id", "note", "publication", "redirected_from", "matches"],
+    top_fields: &[
+        "took_ms",
+        "total",
+        "truncated",
+        "duplicate_doc_id",
+        "note",
+        "publication",
+        "redirected_from",
+        "matches",
+    ],
     item_key: Some("matches"),
-    item_fields: &["pkg", "year", "rid", "doc_id", "web_url", "body_withheld", "case_no", "title", "display_title", "court", "judge_date"],
+    item_fields: &[
+        "pkg",
+        "year",
+        "rid",
+        "doc_id",
+        "web_url",
+        "body_withheld",
+        "case_no",
+        "title",
+        "display_title",
+        "court",
+        "judge_date",
+    ],
     computed_fields: &[],
 };
 
@@ -58,15 +175,45 @@ pub const DOC_RELATED_SPEC: FieldSpec = FieldSpec {
     command: "doc related",
     top_fields: &["source", "hits"],
     item_key: Some("hits"),
-    item_fields: &["pkg", "rid", "web_url", "title", "reason", "similar_count", "confidence"],
+    item_fields: &[
+        "pkg",
+        "rid",
+        "web_url",
+        "title",
+        "reason",
+        "similar_count",
+        "confidence",
+    ],
     computed_fields: &["source"],
 };
 
 pub const DOC_SIMILAR_SPEC: FieldSpec = FieldSpec {
     command: "doc similar",
-    top_fields: &["took_ms", "terms", "cause", "authorities", "hits"],
+    top_fields: &[
+        "took_ms",
+        "causes",
+        "covered_packages",
+        "total_packages",
+        "curated_available",
+        "authority_count",
+        "hits",
+    ],
     item_key: Some("hits"),
-    item_fields: &["pkg", "rid", "web_url", "title", "case_no", "court", "judge_date", "cause", "reason", "score", "shared_terms", "shared_cites"],
+    item_fields: &[
+        "group",
+        "pkg",
+        "rid",
+        "case_id",
+        "web_url",
+        "title",
+        "court",
+        "cause",
+        "date",
+        "reason",
+        "excerpt",
+        "similarity_rank",
+        "similar_count",
+    ],
     computed_fields: &[],
 };
 
@@ -106,7 +253,11 @@ pub struct DocSearchArgs {
     pub strict: bool,
 }
 
-pub fn run_doc_search(client: &Client, args: DocSearchArgs, opts: &OutputOptions) -> Result<String> {
+pub fn run_doc_search(
+    client: &Client,
+    args: DocSearchArgs,
+    opts: &OutputOptions,
+) -> Result<String> {
     if args.case_type.is_some() || args.counts {
         return run_case_search(client, args, opts);
     }
@@ -115,7 +266,9 @@ pub fn run_doc_search(client: &Client, args: DocSearchArgs, opts: &OutputOptions
     }
     let q = args.query.trim();
     if q.is_empty() {
-        return Err(LithError::Usage("请输入检索式，例如：`lith doc search '本院认为:\"砍头息\" 审级:高级'`".into()));
+        return Err(LithError::Usage(
+            "请输入检索式，例如：`lith doc search '本院认为:\"砍头息\" 审级:高级'`".into(),
+        ));
     }
     let mut params = vec![
         ("q", q.to_string()),
@@ -148,17 +301,31 @@ pub fn run_doc_search(client: &Client, args: DocSearchArgs, opts: &OutputOptions
     }
 
     let next_hint = {
-        let total = val["total"].as_u64().unwrap_or(0) as usize;
+        // 合并同批案件时按组分页，组数只算排序靠前的聚合窗口内
+        let total = val["grouping"]["groups"]
+            .as_u64()
+            .or_else(|| val["total"].as_u64())
+            .unwrap_or(0) as usize;
         let shown = val["hits"].as_array().map(|a| a.len()).unwrap_or(0);
         let next_off = args.offset + shown;
         if next_off < total && shown > 0 {
-            Some(format!("lith doc search '{}' --offset {next_off} -n {}", q, args.limit))
+            Some(format!(
+                "lith doc search {} --offset {next_off} -n {}",
+                shell_quote(q),
+                args.limit
+            ))
         } else {
             None
         }
     };
 
-    emit(&val, &DOC_SEARCH_SPEC, opts, render_doc_search_text, next_hint.as_deref())
+    emit(
+        &val,
+        &DOC_SEARCH_SPEC,
+        opts,
+        |v| render_doc_search(v, next_hint.as_deref()),
+        next_hint.as_deref(),
+    )
 }
 
 fn run_case_search(client: &Client, args: DocSearchArgs, opts: &OutputOptions) -> Result<String> {
@@ -173,10 +340,13 @@ fn run_case_search(client: &Client, args: DocSearchArgs, opts: &OutputOptions) -
                 ignored.join("、")
             )));
         }
-        eprintln!(
-            "提示：权威案例库仅认词语，已忽略文书专用条件：{}（加 `--strict` 可将此作为错误）",
-            ignored.join("、")
-        );
+        // 文字输出里会写明；结构化输出没有这句说明，改在标准错误里提示
+        if mode(opts) == Mode::Data {
+            eprintln!(
+                "提示：案例库只按词语检索，已忽略这些条件：{}（加 --strict 时改为报错）",
+                ignored.join("、")
+            );
+        }
     }
 
     let mut params = vec![
@@ -212,14 +382,37 @@ fn run_case_search(client: &Client, args: DocSearchArgs, opts: &OutputOptions) -
                 .and_then(|s| s.as_str())
                 .unwrap_or("")
                 .to_string();
-            let title = h.get("summary").and_then(|s| s.get("title")).cloned().unwrap_or(Value::Null);
-            let category = h.get("summary").and_then(|s| s.get("category")).cloned().unwrap_or(Value::Null);
-            let court = h.get("summary").and_then(|s| s.get("court")).cloned().unwrap_or(Value::Null);
-            let judge_date = h.get("summary").and_then(|s| s.get("judge_date")).cloned().unwrap_or(Value::Null);
-            let published = h.get("summary").and_then(|s| s.get("published")).cloned().unwrap_or(Value::Null);
+            let title = h
+                .get("summary")
+                .and_then(|s| s.get("title"))
+                .cloned()
+                .unwrap_or(Value::Null);
+            let category = h
+                .get("summary")
+                .and_then(|s| s.get("category"))
+                .cloned()
+                .unwrap_or(Value::Null);
+            let court = h
+                .get("summary")
+                .and_then(|s| s.get("court"))
+                .cloned()
+                .unwrap_or(Value::Null);
+            let judge_date = h
+                .get("summary")
+                .and_then(|s| s.get("judge_date"))
+                .cloned()
+                .unwrap_or(Value::Null);
+            let published = h
+                .get("summary")
+                .and_then(|s| s.get("published"))
+                .cloned()
+                .unwrap_or(Value::Null);
             if let Some(obj) = h.as_object_mut() {
                 if !cid.is_empty() {
-                    obj.insert("web_url".into(), json!(client.cfg.web_url(&format!("doc/case/{cid}"))));
+                    obj.insert(
+                        "web_url".into(),
+                        json!(client.cfg.web_url(&format!("doc/case/{cid}"))),
+                    );
                 }
                 obj.insert("case_id".into(), json!(cid));
                 obj.insert("title".into(), title);
@@ -231,7 +424,14 @@ fn run_case_search(client: &Client, args: DocSearchArgs, opts: &OutputOptions) -
         }
     }
 
-    emit(&val, &CASE_SEARCH_SPEC, opts, render_case_search_text, None)
+    let terms = plain_terms(&cleaned);
+    emit(
+        &val,
+        &CASE_SEARCH_SPEC,
+        opts,
+        |v| render_case_search(v, &terms),
+        None,
+    )
 }
 
 pub struct DocShowArgs {
@@ -262,17 +462,26 @@ pub fn run_doc_show(client: &Client, args: DocShowArgs, opts: &OutputOptions) ->
     match parsed {
         DocTarget::Case(case_id) => {
             if args.meta_only {
-                return Err(LithError::Usage("权威案例不支持 `--meta` 反查，请直接打开 `lith doc show case/<编号>`".into()));
+                return Err(LithError::Usage(
+                    "权威案例不支持 `--meta` 反查，请直接打开 `lith doc show case/<编号>`".into(),
+                ));
             }
             let mut val = client.get_json(&format!("/cases/record/{case_id}"), &[])?;
-            let text = val.get("text").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let text = val
+                .get("text")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
             let total_chars = char_len(&text);
             let (selected_text, slice_range, next_cmd) = if let Some(ref c) = args.chars {
                 let (s, e_opt) = crate::parse::parse_range(c)?;
                 let e = e_opt.unwrap_or(total_chars).min(total_chars);
                 let sc = s.min(total_chars);
                 let nxt = if e < total_chars {
-                    Some(format!("lith doc show case/{case_id} --chars {e}..{}", (e + 4000).min(total_chars)))
+                    Some(format!(
+                        "lith doc show case/{case_id} --chars {e}..{}",
+                        (e + 4000).min(total_chars)
+                    ))
                 } else {
                     None
                 };
@@ -288,7 +497,13 @@ pub fn run_doc_show(client: &Client, args: DocShowArgs, opts: &OutputOptions) ->
                 obj.insert("total_chars".into(), json!(total_chars));
                 obj.insert("next_cmd".into(), json!(next_cmd));
             }
-            emit(&val, &DOC_SHOW_SPEC, opts, render_case_detail_text, next_cmd.as_deref())
+            emit(
+                &val,
+                &DOC_SHOW_SPEC,
+                opts,
+                render_case_detail,
+                next_cmd.as_deref(),
+            )
         }
         DocTarget::PkgRid { pkg, rid } => {
             if args.meta_only {
@@ -312,7 +527,7 @@ pub fn run_doc_show(client: &Client, args: DocShowArgs, opts: &OutputOptions) ->
                 if let Some(r) = val.get("redirected_from") {
                     meta["redirected_from"] = r.clone();
                 }
-                return emit(&meta, &DOC_META_SPEC, opts, render_lookup_text, None);
+                return emit(&meta, &DOC_META_SPEC, opts, render_lookup, None);
             }
             open_judgment_doc(client, &pkg, rid, &args, opts)
         }
@@ -320,7 +535,7 @@ pub fn run_doc_show(client: &Client, args: DocShowArgs, opts: &OutputOptions) ->
             let mut lk = client.get_json("/lookup", &[("doc_id", doc_id.clone())])?;
             enrich_lookup_urls(client, &mut lk);
             if args.meta_only {
-                return emit(&lk, &DOC_META_SPEC, opts, render_lookup_text, None);
+                return emit(&lk, &DOC_META_SPEC, opts, render_lookup, None);
             }
             let (pkg, rid) = resolve_unique_lookup(&lk, &doc_id)?;
             open_judgment_doc(client, &pkg, rid, &args, opts)
@@ -329,7 +544,7 @@ pub fn run_doc_show(client: &Client, args: DocShowArgs, opts: &OutputOptions) ->
             let mut lk = client.get_json("/lookup", &[("case_no", case_no.clone())])?;
             enrich_lookup_urls(client, &mut lk);
             if args.meta_only {
-                return emit(&lk, &DOC_META_SPEC, opts, render_lookup_text, None);
+                return emit(&lk, &DOC_META_SPEC, opts, render_lookup, None);
             }
             let (pkg, rid) = resolve_unique_lookup(&lk, &case_no)?;
             open_judgment_doc(client, &pkg, rid, &args, opts)
@@ -368,27 +583,37 @@ fn resolve_unique_lookup(lk: &Value, query_label: &str) -> Result<(String, u64)>
         return Ok((pkg, rid));
     }
     let mut msg = format!(
-        "“{query_label}”命中 {} 篇文书，请改用 `<pkg>/<rid>` 精确打开：\n",
+        "“{query_label}”对应 {} 篇文书，请用编号打开其中一篇：\n",
         lk["total"].as_u64().unwrap_or(matches.len() as u64)
     );
-    if lk["duplicate_doc_id"].as_bool() == Some(true) {
-        if let Some(note) = lk["note"].as_str() {
-            msg.push_str(&format!("说明：{note}\n"));
+    if lk["duplicate_doc_id"].as_bool() == Some(true)
+        && let Some(note) = lk["note"].as_str()
+    {
+        msg.push_str(&format!("（{note}）\n"));
+    }
+    for m in &matches {
+        let id = format!(
+            "{}/{}",
+            str_or(m, "pkg", ""),
+            m["rid"].as_u64().unwrap_or(0)
+        );
+        let mut parts = vec![doc_title(m)];
+        parts.extend(
+            ["court", "judge_date"]
+                .iter()
+                .filter_map(|k| known(m, k).map(String::from)),
+        );
+        if m["body_withheld"].as_bool() == Some(true) {
+            parts.push("正文未公开".into());
         }
+        msg.push_str(&format!("  {id}  {}\n", parts.join(" · ")));
     }
-    for (i, m) in matches.iter().enumerate() {
-        let pkg = str_or(m, "pkg", "");
-        let rid = m["rid"].as_u64().unwrap_or(0);
-        let title = opt_str(m, "display_title").or_else(|| opt_str(m, "title")).unwrap_or("（无标题）");
-        let court = opt_str(m, "court").unwrap_or("—");
-        let date = opt_str(m, "judge_date").unwrap_or("—");
-        let withheld = if m["body_withheld"].as_bool() == Some(true) { " [正文未公开]" } else { "" };
-        msg.push_str(&format!(
-            "  {}. {pkg}/{rid} | {title} | {court} | {date}{withheld}\n",
-            i + 1
-        ));
-    }
-    msg.push_str("示例：`lith doc show <pkg>/<rid>`");
+    let first = format!(
+        "{}/{}",
+        str_or(&matches[0], "pkg", ""),
+        matches[0]["rid"].as_u64().unwrap_or(0)
+    );
+    msg.push_str(&format!("例如：lith doc show {first}"));
     Err(LithError::Ambiguous(msg))
 }
 
@@ -401,9 +626,15 @@ fn open_judgment_doc(
 ) -> Result<String> {
     let mut val = client.get_json(&format!("/doc/{pkg}/{rid}"), &[])?;
     let target_hint = format!("{pkg}/{rid}");
-    let is_tty = std::io::stdout().is_terminal() && !opts.plain;
+    // 在终端里阅读默认给全文；交给程序读取时默认只给「本院认为」和「主文」
+    let reading =
+        mode(opts) == Mode::Human || (opts.wants_structured() && std::io::stdout().is_terminal());
     let use_brief = args.brief
-        || (!args.full && args.sec.is_none() && args.para.is_none() && args.chars.is_none() && !is_tty);
+        || (!args.full
+            && args.sec.is_none()
+            && args.para.is_none()
+            && args.chars.is_none()
+            && !reading);
 
     let slice = apply_doc_slice(
         &val,
@@ -433,7 +664,7 @@ fn open_judgment_doc(
         &val,
         &DOC_SHOW_SPEC,
         opts,
-        |v, _| render_judgment_doc_text(v, args.cites, args.repairs),
+        |v| render_judgment(v, args.cites, args.repairs),
         next_hint.as_deref(),
     )
 }
@@ -452,7 +683,9 @@ pub fn run_doc_related(
     let (pkg, rid) = match parsed {
         DocTarget::PkgRid { pkg, rid } => (pkg, rid),
         DocTarget::Case(_) => {
-            return Err(LithError::Usage("权威案例暂无 `/related` 接口；请使用裁判文书的案号或 `pkg/rid`".into()));
+            return Err(LithError::Usage(
+                "权威案例暂无 `/related` 接口；请使用裁判文书的案号或 `pkg/rid`".into(),
+            ));
         }
         DocTarget::DocId(d) => {
             let lk = client.get_json("/lookup", &[("doc_id", d.clone())])?;
@@ -481,7 +714,7 @@ pub fn run_doc_related(
         }
     }
 
-    emit(&val, &DOC_RELATED_SPEC, opts, render_related_text, None)
+    emit(&val, &DOC_RELATED_SPEC, opts, render_related, None)
 }
 
 pub fn run_doc_similar(
@@ -494,12 +727,17 @@ pub fn run_doc_similar(
     if opts.list_fields {
         return Ok(DOC_SIMILAR_SPEC.format_list());
     }
-    let sources = usize::from(text_arg.is_some()) + usize::from(file_arg.is_some()) + usize::from(from_stdin);
+    let sources =
+        usize::from(text_arg.is_some()) + usize::from(file_arg.is_some()) + usize::from(from_stdin);
     if sources == 0 {
-        return Err(LithError::Usage("请通过 `--text <案情>`、`--file <路径>` 或 `-`（标准输入）提供案情文本".into()));
+        return Err(LithError::Usage(
+            "请通过 `--text <案情>`、`--file <路径>` 或 `-`（标准输入）提供案情文本".into(),
+        ));
     }
     if sources > 1 {
-        return Err(LithError::Usage("--text、--file 和 `-` 只能选一种输入来源".into()));
+        return Err(LithError::Usage(
+            "--text、--file 和 `-` 只能选一种输入来源".into(),
+        ));
     }
 
     let mut val = if let Some(path_str) = file_arg {
@@ -512,7 +750,13 @@ pub fn run_doc_similar(
             .unwrap_or("txt")
             .to_ascii_lowercase();
         let kind = match ext.as_str() {
-            "docx" | "pdf" | "txt" | "md" => if ext == "md" { "txt" } else { ext.as_str() },
+            "docx" | "pdf" | "txt" | "md" => {
+                if ext == "md" {
+                    "txt"
+                } else {
+                    ext.as_str()
+                }
+            }
             other => {
                 return Err(LithError::Usage(format!(
                     "暂不支持文件类型 `.{other}`；支持 `.txt`、`.docx`、`.pdf`"
@@ -561,7 +805,7 @@ pub fn run_doc_similar(
         }
     }
 
-    emit(&val, &DOC_SIMILAR_SPEC, opts, render_similar_text, None)
+    emit(&val, &DOC_SIMILAR_SPEC, opts, render_similar, None)
 }
 
 pub fn run_doc_stats(
@@ -572,28 +816,37 @@ pub fn run_doc_stats(
     limit: usize,
     opts: &OutputOptions,
 ) -> Result<String> {
-    let mode = by.map(str::trim).filter(|s| !s.is_empty()).unwrap_or("year,level,doctype,c1");
+    let mode = by
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("year,level,doctype,c1");
     if mode.eq_ignore_ascii_case("cites") || mode.eq_ignore_ascii_case("citations") {
         if opts.list_fields {
             return Ok(DOC_STATS_CITES_SPEC.format_list());
         }
-        let mut params = vec![("q", query.trim().to_string()), ("limit", limit.clamp(1, 50).to_string())];
+        let mut params = vec![
+            ("q", query.trim().to_string()),
+            ("limit", limit.clamp(1, 50).to_string()),
+        ];
         if let Some(p) = publication {
             params.push(("publication", p.to_string()));
         }
         let val = client.get_json("/stats/citations", &params)?;
-        return emit(&val, &DOC_STATS_CITES_SPEC, opts, render_cites_rank_text, None);
+        return emit(&val, &DOC_STATS_CITES_SPEC, opts, render_cites_rank, None);
     }
     if mode.eq_ignore_ascii_case("courts") {
         if opts.list_fields {
             return Ok(DOC_STATS_COURTS_SPEC.format_list());
         }
-        let mut params = vec![("q", query.trim().to_string()), ("limit", limit.clamp(1, 50).to_string())];
+        let mut params = vec![
+            ("q", query.trim().to_string()),
+            ("limit", limit.clamp(1, 50).to_string()),
+        ];
         if let Some(p) = publication {
             params.push(("publication", p.to_string()));
         }
         let val = client.get_json("/stats/courts", &params)?;
-        return emit(&val, &DOC_STATS_COURTS_SPEC, opts, render_courts_rank_text, None);
+        return emit(&val, &DOC_STATS_COURTS_SPEC, opts, render_courts_rank, None);
     }
 
     if opts.list_fields {
@@ -605,12 +858,21 @@ pub fn run_doc_stats(
         params.push(("publication", p.to_string()));
     }
     let val = client.get_json("/facets", &params)?;
-    emit(&val, &DOC_STATS_FACETS_SPEC, opts, |v, _| render_facets_text(v, limit), None)
+    emit(
+        &val,
+        &DOC_STATS_FACETS_SPEC,
+        opts,
+        |v| render_facets(v, limit, None),
+        None,
+    )
 }
 
 pub fn map_facet_dims(raw: &str) -> Result<String> {
     if raw.eq_ignore_ascii_case("all") {
-        return Ok("f_year,f_prov,f_city,f_county,f_level,f_type,f_proc,f_doctype,f_c1,f_c2,f_c3,f_c4".into());
+        return Ok(
+            "f_year,f_prov,f_city,f_county,f_level,f_type,f_proc,f_doctype,f_c1,f_c2,f_c3,f_c4"
+                .into(),
+        );
     }
     let mut out = Vec::new();
     for part in raw.split([',', '，']) {
@@ -647,422 +909,675 @@ pub fn map_facet_dims(raw: &str) -> Result<String> {
     Ok(out.join(","))
 }
 
-// ---------- 纯文本渲染 ----------
+// ---------- 文字排版 ----------
 
-fn render_doc_search_text(v: &Value, _tty: bool) -> String {
-    let mut lines = Vec::new();
+/// 文书检索结果
+fn render_doc_search(v: &Value, next: Option<&str>) -> View {
+    let mut view = View::new();
     let total = v["total"].as_u64().unwrap_or(0);
-    let offset = v["offset"].as_u64().unwrap_or(0);
-    let sort = str_or(v, "sort", "relevance");
-    let took = v["took_ms"].as_f64().unwrap_or(0.0);
-    lines.push(format!("文书检索：共命中 {total} 篇（排序 {sort}，耗时 {took:.1} ms）"));
-    if let Some(notes) = v.get("notes").and_then(|x| x.as_array()) {
-        for n in notes {
-            if let Some(msg) = n.get("msg").and_then(|x| x.as_str()) {
-                lines.push(format!("提示：{msg}"));
-            }
+    let offset = v["offset"].as_u64().unwrap_or(0) as usize;
+    view.title(format!("共 {} 篇文书", fmt_n(total)), None);
+    let mut meta = vec![sort_label(str_or(v, "sort", "relevance")).to_string()];
+    if v.get("grouping").is_some_and(|g| !g.is_null()) {
+        meta.push("同一批案件合并显示".into());
+    }
+    if let Some(w) = v["publication"]["withheld"].as_u64().filter(|n| *n > 0) {
+        meta.push(format!("其中正文未公开 {} 篇", fmt_n(w)));
+    }
+    meta.push(fmt_ms(v["took_ms"].as_f64().unwrap_or(0.0)));
+    view.meta(meta);
+    for n in v["notes"].as_array().map(Vec::as_slice).unwrap_or(&[]) {
+        if let Some(msg) = opt_str(n, "msg") {
+            view.note(Rich::styled(format!("提示：{msg}"), Style::Warn));
         }
     }
-    if let Some(hits) = v.get("hits").and_then(|x| x.as_array()) {
-        if hits.is_empty() {
-            lines.push("（无命中结果）".into());
-        }
-        for (i, h) in hits.iter().enumerate() {
-            let pkg = str_or(h, "pkg", "");
-            let rid = h["rid"].as_u64().unwrap_or(0);
-            let title = opt_str(h, "display_title").or_else(|| opt_str(h, "title")).unwrap_or("（无标题）");
-            let case_no = opt_str(h, "case_no").unwrap_or("—");
-            let court = opt_str(h, "court").unwrap_or("—");
-            let level = opt_str(h, "court_level").unwrap_or("");
-            let date = opt_str(h, "judge_date").unwrap_or("—");
-            let cause = opt_str(h, "cause").unwrap_or("");
-            let url = str_or(h, "web_url", "");
-            lines.push(format!(
-                "\n{}. {}  [{pkg}/{rid}]",
-                offset as usize + i + 1,
-                title
-            ));
-            let mut meta = vec![case_no.to_string(), court.to_string()];
-            if !level.is_empty() && level != "未知" {
-                meta.push(level.to_string());
-            }
-            meta.push(date.to_string());
-            if !cause.is_empty() {
-                meta.push(cause.to_string());
-            }
-            lines.push(format!("   {}", meta.join(" | ")));
-            let snip = format_snippets_inline(h);
-            if !snip.is_empty() {
-                lines.push(format!("   摘要：{snip}"));
-            }
-            if !url.is_empty() {
-                lines.push(format!("   链接：{url}"));
-            }
-        }
+    let hits = v["hits"].as_array().map(Vec::as_slice).unwrap_or(&[]);
+    if hits.is_empty() {
+        view.note("没有命中的文书。");
+        return view;
     }
-    lines.join("\n")
+    let groups = v["groups"].as_array();
+    let items = hits
+        .iter()
+        .enumerate()
+        .map(|(i, h)| {
+            let mut hit = doc_hit(h, offset + i + 1);
+            if let Some(g) = groups.and_then(|g| g.get(i)) {
+                let size = g["size"].as_u64().unwrap_or(1);
+                if size > 1 {
+                    let ids: Vec<String> = g["members"]
+                        .as_array()
+                        .map(Vec::as_slice)
+                        .unwrap_or(&[])
+                        .iter()
+                        .take(3)
+                        .map(|m| {
+                            format!(
+                                "{}/{}",
+                                str_or(m, "pkg", ""),
+                                m["rid"].as_u64().unwrap_or(0)
+                            )
+                        })
+                        .collect();
+                    let mut s = format!("同一批案件另有 {} 篇", size - 1);
+                    if !ids.is_empty() {
+                        s.push_str(&format!("：{}", ids.join("、")));
+                        if size - 1 > ids.len() as u64 {
+                            s.push_str(" 等");
+                        }
+                    }
+                    let parties: Vec<&str> = g["shared_parties"]
+                        .as_array()
+                        .map(|a| a.iter().filter_map(|x| x.as_str()).collect())
+                        .unwrap_or_default();
+                    if !parties.is_empty() {
+                        s.push_str(&format!("（共同当事人 {}）", parties.join("、")));
+                    }
+                    hit.extra.push(s);
+                }
+            }
+            hit
+        })
+        .collect();
+    view.push(Block::Hits(items));
+    if let Some(n) = next {
+        view.next(vec![("下一页".into(), n.to_string())]);
+    }
+    view
 }
 
-fn render_case_search_text(v: &Value, _tty: bool) -> String {
-    let mut lines = Vec::new();
+/// 权威案例检索结果
+fn render_case_search(v: &Value, terms: &[String]) -> View {
+    let mut view = View::new();
     let total = v["total"].as_u64().unwrap_or(0);
-    let took = v["took_ms"].as_f64().unwrap_or(0.0);
-    lines.push(format!("权威案例检索：共命中 {total} 篇（耗时 {took:.1} ms）"));
-    if let Some(counts) = v.get("category_counts").and_then(|x| x.as_object()) {
-        let parts: Vec<String> = counts
+    view.title(format!("共 {} 篇权威案例", fmt_n(total)), None);
+    view.meta([fmt_ms(v["took_ms"].as_f64().unwrap_or(0.0))]);
+    if let Some(ig) = v["ignored_filters"].as_array().filter(|a| !a.is_empty()) {
+        let names: Vec<&str> = ig.iter().filter_map(|x| x.as_str()).collect();
+        view.note(Rich::styled(
+            format!("案例库只按词语检索，已忽略这些条件：{}", names.join("、")),
+            Style::Warn,
+        ));
+    }
+    if let Some(counts) = v["category_counts"].as_object().filter(|o| !o.is_empty()) {
+        let rows = counts
             .iter()
-            .map(|(k, n)| format!("{k}:{}", n.as_u64().unwrap_or(0)))
-            .collect();
-        if !parts.is_empty() {
-            lines.push(format!("分类计数：{}", parts.join(" · ")));
-        }
-    }
-    if let Some(hits) = v.get("hits").and_then(|x| x.as_array()) {
-        for (i, h) in hits.iter().enumerate() {
-            let s = &h["summary"];
-            let cid = str_or(s, "case_id", "");
-            let cat = opt_str(s, "category").unwrap_or("案例");
-            let title = str_or(s, "title", "（无标题）");
-            let court = opt_str(s, "court").unwrap_or("—");
-            let date = opt_str(s, "published").or_else(|| opt_str(s, "judge_date")).unwrap_or("—");
-            let url = str_or(h, "web_url", "");
-            lines.push(format!("\n{}. [{}] {}  [case/{cid}]", i + 1, cat, title));
-            lines.push(format!("   {court} | {date}"));
-            let preview = str_or(h, "preview", "").replace('\n', " ");
-            if !preview.is_empty() {
-                let cut: String = preview.chars().take(160).collect();
-                lines.push(format!("   摘要：{cut}"));
-            }
-            if let Some(judgments) = h.get("judgments").and_then(|x| x.as_array())
-                && !judgments.is_empty()
-            {
-                let linked: Vec<String> = judgments
-                    .iter()
-                    .take(3)
-                    .map(|j| format!("{}/{}({})", str_or(j, "pkg", ""), j["rid"].as_u64().unwrap_or(0), str_or(j, "case_no", "")))
-                    .collect();
-                lines.push(format!("   关联裁判文书：{}", linked.join("、")));
-            }
-            if !url.is_empty() {
-                lines.push(format!("   链接：{url}"));
-            }
-        }
-    }
-    lines.join("\n")
-}
-
-fn render_lookup_text(v: &Value, _tty: bool) -> String {
-    let mut lines = Vec::new();
-    let total = v["total"].as_u64().unwrap_or(0);
-    lines.push(format!("文书定位：共匹配 {total} 篇"));
-    if let Some(note) = opt_str(v, "note") {
-        lines.push(format!("说明：{note}"));
-    }
-    if let Some(matches) = v.get("matches").and_then(|x| x.as_array()) {
-        for (i, m) in matches.iter().enumerate() {
-            let pkg = str_or(m, "pkg", "");
-            let rid = m["rid"].as_u64().unwrap_or(0);
-            let title = opt_str(m, "display_title").or_else(|| opt_str(m, "title")).unwrap_or("（无标题）");
-            let case_no = opt_str(m, "case_no").unwrap_or("—");
-            let court = opt_str(m, "court").unwrap_or("—");
-            let date = opt_str(m, "judge_date").unwrap_or("—");
-            let withheld = if m["body_withheld"].as_bool() == Some(true) { " [正文未公开]" } else { "" };
-            let url = str_or(m, "web_url", "");
-            lines.push(format!("{}. {pkg}/{rid} | {title} | {case_no} | {court} | {date}{withheld}", i + 1));
-            if !url.is_empty() {
-                lines.push(format!("   链接：{url}"));
-            }
-        }
-    }
-    lines.join("\n")
-}
-
-fn render_judgment_doc_text(v: &Value, show_cites: bool, show_repairs: bool) -> String {
-    let mut lines = Vec::new();
-    let pkg = str_or(v, "pkg", "");
-    let rid = v["rid"].as_u64().unwrap_or(0);
-    let title = opt_str(v, "display_title").or_else(|| opt_str(v, "title")).unwrap_or("（无标题）");
-    lines.push(format!("# {title}"));
-    lines.push(format!(
-        "定位：{pkg}/{rid} | 案号：{} | 法院：{}（{}） | 裁判日期：{}",
-        opt_str(v, "case_no").unwrap_or("—"),
-        opt_str(v, "court").unwrap_or("—"),
-        opt_str(v, "court_level").unwrap_or("—"),
-        opt_str(v, "judge_date").unwrap_or("—")
-    ));
-    let mut meta2 = Vec::new();
-    if let Some(c) = opt_str(v, "cause") {
-        meta2.push(format!("案由：{c}"));
-    }
-    if let Some(p) = opt_str(v, "procedure") && p != "未知" {
-        meta2.push(format!("程序：{p}"));
-    }
-    if let Some(dt) = opt_str(v, "doc_type") && dt != "未知" {
-        meta2.push(format!("类型：{dt}"));
-    }
-    meta2.push(format!("全文 {} 字", v["total_chars"].as_u64().unwrap_or(0)));
-    lines.push(meta2.join(" | "));
-    if let Some(url) = opt_str(v, "web_url") {
-        lines.push(format!("链接：{url}"));
-    }
-    if v["body_withheld"].as_bool() == Some(true) {
-        lines.push("提示：该文书正文未公开（withheld）。".into());
-    }
-
-    // 八段结构概览
-    if let Some(spans) = v.get("section_spans").and_then(|x| x.as_array())
-        && !spans.is_empty()
-    {
-        let overview: Vec<String> = spans
-            .iter()
-            .map(|sp| {
-                let name = str_or(sp, "name", "");
-                let s = sp["start"].as_u64().unwrap_or(0);
-                let e = sp["end"].as_u64().unwrap_or(0);
-                format!("{name}({}字)", e.saturating_sub(s))
+            .map(|(k, n)| DistRow {
+                label: k.clone(),
+                count: n.as_u64().unwrap_or(0),
             })
+            .filter(|r| r.count > 0)
             .collect();
-        lines.push(format!("结构分段：{}", overview.join(" · ")));
+        view.heading("各类案例命中数", None);
+        view.push(Block::Dist { rows, total: None });
     }
+    let hits = v["hits"].as_array().map(Vec::as_slice).unwrap_or(&[]);
+    if hits.is_empty() {
+        if v["category_counts"].is_null() {
+            view.note("没有命中的案例。");
+        }
+        return view;
+    }
+    view.push(Block::Hits(
+        hits.iter()
+            .enumerate()
+            .map(|(i, h)| case_hit(h, i + 1, terms))
+            .collect(),
+    ));
+    view
+}
 
-    let mode = str_or(v, "mode", "full");
+/// 按案号、文书编号查到的文书
+fn render_lookup(v: &Value) -> View {
+    let mut view = View::new();
+    let total = v["total"].as_u64().unwrap_or(0);
+    view.title(format!("找到 {} 篇文书", fmt_n(total)), None);
+    if let Some(note) = opt_str(v, "note") {
+        view.note(Rich::styled(note.to_string(), Style::Dim));
+    }
+    let matches = v["matches"].as_array().map(Vec::as_slice).unwrap_or(&[]);
+    let hits: Vec<Hit> = matches
+        .iter()
+        .enumerate()
+        .map(|(i, m)| doc_hit(m, i + 1))
+        .collect();
+    if let Some(first) = hits.first().and_then(|h| h.id.clone()) {
+        view.push(Block::Hits(hits));
+        view.next(vec![("打开".into(), format!("lith doc show {first}"))]);
+    }
+    view
+}
+
+/// 把一段文书正文切成段落；首部开头的法院、文书名称、案号居中，尾部的署名与日期靠右
+fn section_paras(field: &str, text: &str) -> Vec<Para> {
+    let mut out = Vec::new();
+    let mut heading_zone = field == "head";
+    for (i, line) in text
+        .split('\n')
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .enumerate()
+    {
+        let w = str_width(line);
+        let kind = if heading_zone && i < 4 && w <= 40 && !line.contains(['：', ':']) {
+            ParaKind::Center
+        } else {
+            heading_zone = false;
+            if field == "s_tail" && w <= 32 {
+                ParaKind::Right
+            } else {
+                ParaKind::Indent
+            }
+        };
+        out.push(Para::new(line.to_string(), kind));
+    }
+    out
+}
+
+fn plain_paras(text: &str) -> Vec<Para> {
+    section_paras("", text)
+}
+
+/// 文书引用的法条（去重后），每条注明适用的版本
+fn cite_table(cites: &[Value], max: usize) -> Table {
+    let rows = cites
+        .iter()
+        .take(max)
+        .map(|c| {
+            let label = str_or(c, "label", "");
+            let version = match (opt_str(c, "version_id"), opt_str(c, "effective")) {
+                (None, _) => Rich::styled("未能确定版本", Style::Dim),
+                (Some(_), Some(eff)) => {
+                    let mut r = Rich::from(format!("{eff} 施行的版本"));
+                    if c["inferred_previous"].as_bool() == Some(true) {
+                        r.push("（推定为修正前的文本）", Style::Warn);
+                    }
+                    r
+                }
+                (Some(vid), None) => Rich::styled(vid.to_string(), Style::Dim),
+            };
+            vec![Rich::from(label.to_string()), version]
+        })
+        .collect();
+    Table {
+        head: vec!["法条".into(), "适用的版本".into()],
+        align: vec![],
+        rows,
+    }
+}
+
+/// 打开一篇裁判文书
+fn render_judgment(v: &Value, show_cites: bool, show_repairs: bool) -> View {
+    let mut view = View::new();
+    let id = format!(
+        "{}/{}",
+        str_or(v, "pkg", ""),
+        v["rid"].as_u64().unwrap_or(0)
+    );
+    let withheld = v["body_withheld"].as_bool() == Some(true);
+    view.title(
+        doc_title(v),
+        withheld.then(|| Tag::new("正文未公开", Style::Warn)),
+    );
+    view.meta(
+        ["case_no", "court", "judge_date"]
+            .iter()
+            .filter_map(|k| known(v, k).map(String::from)),
+    );
+    let mut m2: Vec<String> = ["cause", "procedure", "doc_type"]
+        .iter()
+        .filter_map(|k| known(v, k).map(String::from))
+        .collect();
+    let total_chars = v["total_chars"].as_u64().unwrap_or(0);
+    m2.push(format!("全文 {} 字", fmt_n(total_chars)));
+    m2.push(id.clone());
+    view.meta(m2);
+    if withheld {
+        view.note("这篇文书的正文未公开，只有标题和基本信息。");
+    }
+    let cites = v["dedup_cites"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or(&[]);
+
     if show_cites || show_repairs {
         if show_cites {
-            lines.push("\n== 文书引用法条（按裁判日历史版本解析） ==".into());
-            if let Some(cites) = v.get("dedup_cites").and_then(|x| x.as_array()) {
-                if cites.is_empty() {
-                    lines.push("  （未解析到法条引用）".into());
-                }
-                for c in cites {
-                    let lbl = str_or(c, "label", "");
-                    let eff = opt_str(c, "effective").unwrap_or("—");
-                    let vid = opt_str(c, "version_id").unwrap_or("未绑定版本");
-                    let st = opt_str(c, "version_status").unwrap_or("");
-                    let inferred = if c["inferred_previous"].as_bool() == Some(true) {
-                        " [推定适用修正前文本]"
-                    } else {
-                        ""
-                    };
-                    lines.push(format!("  - {lbl}  版本:{vid}  施行:{eff}  状态:{st}{inferred}"));
-                }
+            view.heading(
+                "引用法条",
+                Some(format!("{} 条，按裁判日期对应当时的版本", cites.len())),
+            );
+            if cites.is_empty() {
+                view.note("没有识别出法条引用。");
+            } else {
+                view.push(Block::Table(cite_table(cites, usize::MAX)));
             }
         }
         if show_repairs {
-            lines.push("\n== 正文修复标注 ==".into());
-            if let Some(repairs) = v.get("repairs").and_then(|x| x.as_array()) {
-                if repairs.is_empty() {
-                    lines.push("  （无修复标注）".into());
-                }
-                for r in repairs {
-                    let s = r["start"].as_u64().unwrap_or(0);
-                    let e = r["end"].as_u64().unwrap_or(0);
-                    let t = str_or(r, "text", "");
-                    let b = opt_str(r, "basis").unwrap_or("");
-                    lines.push(format!("  - [{s}..{e}] “{t}” ({b})"));
-                }
+            let repairs = v["repairs"].as_array().map(Vec::as_slice).unwrap_or(&[]);
+            view.heading("正文修复记录", Some(format!("{} 处", repairs.len())));
+            if repairs.is_empty() {
+                view.note("没有修复记录。");
+            } else {
+                let rows = repairs
+                    .iter()
+                    .map(|r| {
+                        vec![
+                            Rich::styled(
+                                format!(
+                                    "{}–{}",
+                                    r["start"].as_u64().unwrap_or(0),
+                                    r["end"].as_u64().unwrap_or(0)
+                                ),
+                                Style::Dim,
+                            ),
+                            Rich::from(str_or(r, "text", "").to_string()),
+                            Rich::styled(opt_str(r, "basis").unwrap_or("").to_string(), Style::Dim),
+                        ]
+                    })
+                    .collect();
+                view.push(Block::Table(Table {
+                    head: vec!["位置（字）".into(), "修复后的文字".into(), "依据".into()],
+                    align: vec![],
+                    rows,
+                }));
             }
         }
-        return lines.join("\n");
+        return view;
     }
 
-    lines.push(format!("\n== 正文（模式：{mode}） =="));
-    let body = str_or(v, "selected_text", "");
-    lines.push(body.to_string());
-
-    if mode == "brief" {
-        if let Some(cites) = v.get("dedup_cites").and_then(|x| x.as_array())
-            && !cites.is_empty()
-        {
-            lines.push("\n== 引用法条概览 ==".into());
-            for c in cites.iter().take(12) {
-                let lbl = str_or(c, "label", "");
-                let eff = opt_str(c, "effective").unwrap_or("—");
-                lines.push(format!("  - {lbl}（施行 {eff}）"));
+    let mode = str_or(v, "mode", "full");
+    match mode {
+        "full" => {
+            let text = str_or(v, "text", "");
+            let mut spans: Vec<&Value> = v["section_spans"]
+                .as_array()
+                .map(|a| a.iter().collect())
+                .unwrap_or_default();
+            spans.sort_by_key(|s| s["start"].as_u64().unwrap_or(0));
+            let mut pos = 0usize;
+            for sp in spans {
+                let s = sp["start"].as_u64().unwrap_or(0) as usize;
+                let e = sp["end"].as_u64().unwrap_or(0) as usize;
+                if s > pos {
+                    let gap = slice_chars(text, pos, s);
+                    let paras = plain_paras(&gap);
+                    if !paras.is_empty() {
+                        view.push(Block::Body(paras));
+                    }
+                }
+                let field = str_or(sp, "field", "");
+                if field != "head" && field != "s_tail" {
+                    view.heading(str_or(sp, "name", field), None);
+                }
+                view.push(Block::Body(section_paras(
+                    field,
+                    &slice_chars(text, s.max(pos), e),
+                )));
+                pos = pos.max(e);
+            }
+            let rest = slice_chars(text, pos, char_len(text));
+            let paras = plain_paras(&rest);
+            if !paras.is_empty() {
+                view.push(Block::Body(paras));
             }
         }
-        lines.push(format!(
-            "\n切片提示：`lith doc show {pkg}/{rid} --sec 查明` | `--full` | `--cites` | `--chars 0..4000`"
-        ));
-    } else if let Some(nxt) = opt_str(v, "next_cmd") {
-        lines.push(format!("\n续读命令：{nxt}"));
+        "brief" | "sec" => {
+            let secs = v["selected_sections"]
+                .as_array()
+                .map(Vec::as_slice)
+                .unwrap_or(&[]);
+            if secs.is_empty() {
+                if mode == "brief" {
+                    view.note(Rich::styled(
+                        "这篇文书没有识别出分段，以下是正文开头。",
+                        Style::Dim,
+                    ));
+                }
+                view.push(Block::Body(plain_paras(str_or(v, "selected_text", ""))));
+            }
+            for sec in secs {
+                let field = str_or(sec, "field", "");
+                view.heading(
+                    str_or(sec, "name", field),
+                    Some(format!("{} 字", fmt_n(sec["chars"].as_u64().unwrap_or(0)))),
+                );
+                view.push(Block::Body(section_paras(field, str_or(sec, "text", ""))));
+            }
+        }
+        _ => {
+            if let Some([a, b]) = v["slice_range"].as_array().map(|r| {
+                [
+                    r.first().and_then(|x| x.as_u64()).unwrap_or(0),
+                    r.get(1).and_then(|x| x.as_u64()).unwrap_or(0),
+                ]
+            }) {
+                let unit = if mode == "para" { "段" } else { "字" };
+                view.note(Rich::styled(
+                    format!("第 {}–{} {unit}", fmt_n(a), fmt_n(b)),
+                    Style::Dim,
+                ));
+            }
+            view.push(Block::Body(plain_paras(str_or(v, "selected_text", ""))));
+        }
     }
 
-    lines.join("\n")
-}
-
-fn render_case_detail_text(v: &Value, _tty: bool) -> String {
-    let mut lines = Vec::new();
-    let s = &v["summary"];
-    let title = str_or(s, "title", "（无标题）");
-    let cid = str_or(s, "case_id", "");
-    let cat = opt_str(s, "category").unwrap_or("权威案例");
-    lines.push(format!("# [{cat}] {title}"));
-    lines.push(format!(
-        "定位：case/{cid} | 法院：{} | 日期：{}",
-        opt_str(s, "court").unwrap_or("—"),
-        opt_str(s, "published").or_else(|| opt_str(s, "judge_date")).unwrap_or("—")
-    ));
-    if let Some(url) = opt_str(v, "web_url") {
-        lines.push(format!("链接：{url}"));
-    }
-    if let Some(holding) = opt_str(v, "holding") {
-        lines.push(format!("\n== 裁判要旨 ==\n{holding}"));
-    }
-    lines.push(format!("\n== 正文 ==\n{}", str_or(v, "selected_text", "")));
-    if let Some(judgments) = v.get("judgments").and_then(|x| x.as_array())
-        && !judgments.is_empty()
-    {
-        lines.push("\n== 关联裁判文书 ==".into());
-        for j in judgments {
-            lines.push(format!(
-                "  - {}/{} | {} | {}",
-                str_or(j, "pkg", ""),
-                j["rid"].as_u64().unwrap_or(0),
-                str_or(j, "case_no", ""),
-                opt_str(j, "court").unwrap_or("—")
+    if matches!(mode, "brief" | "full") && !cites.is_empty() {
+        let max = if mode == "brief" { 12 } else { usize::MAX };
+        view.heading("引用法条", Some(format!("{} 条", cites.len())));
+        view.push(Block::Table(cite_table(cites, max)));
+        if cites.len() > max {
+            view.note(Rich::styled(
+                format!("另有 {} 条，加 --cites 查看全部", cites.len() - max),
+                Style::Dim,
             ));
         }
     }
-    lines.join("\n")
+
+    let mut next: Vec<(String, String)> = Vec::new();
+    match mode {
+        "brief" => {
+            next.push(("全文".into(), format!("lith doc show {id} --full")));
+            next.push((
+                "只读某一段".into(),
+                format!("lith doc show {id} --sec 查明"),
+            ));
+            next.push((
+                "引用法条与版本".into(),
+                format!("lith doc show {id} --cites"),
+            ));
+        }
+        "para" | "chars" => {
+            if let Some(n) = opt_str(v, "next_cmd") {
+                next.push(("接着读".into(), n.to_string()));
+            }
+        }
+        _ => {}
+    }
+    next.push(("相关文书".into(), format!("lith doc related {id}")));
+    if let Some(url) = opt_str(v, "web_url") {
+        next.push(("网页".into(), url.to_string()));
+    }
+    view.next(next);
+    view
 }
 
-fn render_related_text(v: &Value, _tty: bool) -> String {
-    let mut lines = Vec::new();
-    lines.push(format!("相关文书（源文书：{}）", str_or(v, "source", "")));
-    if let Some(hits) = v.get("hits").and_then(|x| x.as_array()) {
-        if hits.is_empty() {
-            lines.push("（未找到相关文书）".into());
+/// 打开一篇权威案例
+fn render_case_detail(v: &Value) -> View {
+    let mut view = View::new();
+    let s = &v["summary"];
+    let cid = str_or(s, "case_id", "");
+    view.title(
+        str_or(s, "title", "（无标题）"),
+        opt_str(s, "category").map(|c| Tag::new(c, Style::Accent)),
+    );
+    let mut meta: Vec<String> = Vec::new();
+    if let Some(c) = known(s, "court") {
+        meta.push(c.to_string());
+    }
+    if let Some(d) = opt_str(s, "judge_date") {
+        meta.push(format!("{d} 裁判"));
+    }
+    if let Some(d) = opt_str(s, "published") {
+        meta.push(format!("{d} 发布"));
+    }
+    view.meta(meta);
+    let nos: Vec<&str> = s["case_numbers"]
+        .as_array()
+        .map(|a| a.iter().filter_map(|x| x.as_str()).collect())
+        .unwrap_or_default();
+    let mut m2: Vec<String> = Vec::new();
+    if !nos.is_empty() {
+        m2.push(nos.join("、"));
+    }
+    m2.push(format!("case/{cid}"));
+    view.meta(m2);
+
+    if let Some(h) = opt_str(v, "holding") {
+        view.heading("裁判要旨", None);
+        view.push(Block::Body(plain_paras(h)));
+    }
+    let body = str_or(v, "selected_text", "");
+    if !body.trim().is_empty() {
+        view.heading(
+            "正文",
+            Some(format!(
+                "{} 字",
+                fmt_n(v["total_chars"].as_u64().unwrap_or(0))
+            )),
+        );
+        view.push(Block::Body(plain_paras(body)));
+    }
+    let refs: Vec<String> = v["references"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or(&[])
+        .iter()
+        .filter_map(|r| {
+            r.as_str().map(String::from).or_else(|| {
+                ["text", "title", "label"]
+                    .iter()
+                    .find_map(|k| opt_str(r, k).map(String::from))
+            })
+        })
+        .collect();
+    if !refs.is_empty() {
+        view.heading("关联索引", None);
+        view.push(Block::Body(
+            refs.into_iter()
+                .map(|r| Para::new(r, ParaKind::Flush))
+                .collect(),
+        ));
+    }
+    let js = v["judgments"].as_array().map(Vec::as_slice).unwrap_or(&[]);
+    if !js.is_empty() {
+        view.heading("对应的裁判文书", None);
+        view.push(Block::Hits(
+            js.iter()
+                .enumerate()
+                .map(|(i, j)| {
+                    let mut h = doc_hit(j, i + 1);
+                    if let Some(b) = opt_str(j, "basis") {
+                        h.extra.push(format!("对应依据：{b}"));
+                    }
+                    h
+                })
+                .collect(),
+        ));
+    }
+    // 登记信息放在正文之后：案例库的详情里已有案由、法院、日期等，没有时才用摘要里的字段
+    let mut fields: Vec<(String, Rich)> = v["details"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or(&[])
+        .iter()
+        .filter_map(|d| {
+            Some((
+                opt_str(d, "label")?.to_string(),
+                Rich::from(one_line(opt_str(d, "value")?)),
+            ))
+        })
+        .collect();
+    if fields.is_empty() {
+        if let Some(c) = known(s, "cause") {
+            fields.push(("案由".into(), Rich::from(c.to_string())));
         }
-        for (i, h) in hits.iter().enumerate() {
-            let pkg = str_or(h, "pkg", "");
-            let rid = h["rid"].as_u64().unwrap_or(0);
-            let title = str_or(h, "title", "（无标题）");
-            let reason = str_or(h, "reason", "");
-            let url = str_or(h, "web_url", "");
-            lines.push(format!("{}. {title}  [{pkg}/{rid}]", i + 1));
-            if !reason.is_empty() {
-                lines.push(format!("   理由：{reason}"));
-            }
-            if !url.is_empty() {
-                lines.push(format!("   链接：{url}"));
-            }
+        if let Some(p) = known(v, "procedure") {
+            fields.push(("审理程序".into(), Rich::from(p.to_string())));
         }
     }
-    lines.join("\n")
+    if let Some(k) = opt_str(v, "kind_note") {
+        fields.push(("收录说明".into(), Rich::from(k.to_string())));
+    }
+    if !fields.is_empty() {
+        view.heading("登记信息", None);
+        view.push(Block::Fields(fields));
+    }
+    let mut next = Vec::new();
+    if let Some(n) = opt_str(v, "next_cmd") {
+        next.push(("接着读".into(), n.to_string()));
+    }
+    if let Some(url) = opt_str(v, "web_url") {
+        next.push(("网页".into(), url.to_string()));
+    }
+    view.next(next);
+    view
 }
 
-fn render_similar_text(v: &Value, _tty: bool) -> String {
-    let mut lines = Vec::new();
-    let took = v["took_ms"].as_f64().unwrap_or(0.0);
-    lines.push(format!("类案检索结果（耗时 {took:.1} ms）"));
-    if let Some(cause) = opt_str(v, "cause") {
-        lines.push(format!("推定案由：{cause}"));
+/// 相关文书（同案的原审、再审、执行等）
+fn render_related(v: &Value) -> View {
+    let mut view = View::new();
+    let hits = v["hits"].as_array().map(Vec::as_slice).unwrap_or(&[]);
+    view.title(format!("相关文书 {} 篇", hits.len()), None);
+    view.meta([format!("源文书 {}", str_or(v, "source", ""))]);
+    if hits.is_empty() {
+        view.note("没有找到相关文书。");
+        return view;
     }
-    if let Some(hits) = v.get("hits").and_then(|x| x.as_array()) {
-        if hits.is_empty() {
-            lines.push("（未检索到高相关类案）".into());
-        }
-        for (i, h) in hits.iter().enumerate() {
-            let pkg = str_or(h, "pkg", "");
-            let rid = h["rid"].as_u64().unwrap_or(0);
-            let title = opt_str(h, "title").unwrap_or("（无标题）");
-            let case_no = opt_str(h, "case_no").unwrap_or("—");
-            let court = opt_str(h, "court").unwrap_or("—");
-            let date = opt_str(h, "judge_date").unwrap_or("—");
-            let reason = opt_str(h, "reason").unwrap_or("");
-            let url = str_or(h, "web_url", "");
-            lines.push(format!("\n{}. {title}  [{pkg}/{rid}]", i + 1));
-            lines.push(format!("   {case_no} | {court} | {date}"));
-            if !reason.is_empty() {
-                lines.push(format!("   相似说明：{reason}"));
-            }
-            if !url.is_empty() {
-                lines.push(format!("   链接：{url}"));
-            }
-        }
-    }
-    lines.join("\n")
+    view.push(Block::Hits(
+        hits.iter()
+            .enumerate()
+            .map(|(i, h)| {
+                let mut hit = doc_hit(h, i + 1);
+                hit.body = opt_str(h, "reason").map(|r| Rich::from(r.to_string()));
+                hit
+            })
+            .collect(),
+    ));
+    view
 }
 
-pub fn render_facets_text(v: &Value, top_n: usize) -> String {
-    let mut lines = Vec::new();
-    let total = v["total"].as_u64().unwrap_or(0);
-    let took = v["took_ms"].as_f64().unwrap_or(0.0);
-    lines.push(format!("统计分布：匹配文书共 {total} 篇（耗时 {took:.1} ms）"));
-    if let Some(facets) = v.get("facets").and_then(|x| x.as_array()) {
-        for f in facets {
-            let dim = str_or(f, "dim", "");
-            let dim_cn = match dim {
-                "f_year" => "裁判年份 (f_year)",
-                "f_level" => "法院审级 (f_level)",
-                "f_prov" => "省份 (f_prov)",
-                "f_city" => "地市 (f_city)",
-                "f_county" => "区县 (f_county)",
-                "f_doctype" => "文书类型 (f_doctype)",
-                "f_type" => "案件类型 (f_type)",
-                "f_proc" => "审理程序 (f_proc)",
-                "f_c1" => "一级案由 (f_c1)",
-                "f_c2" => "二级案由 (f_c2)",
-                "f_c3" => "三级案由 (f_c3)",
-                "f_c4" => "四级案由 (f_c4)",
-                other => other,
-            };
-            lines.push(format!("\n[{dim_cn}]"));
-            if let Some(vals) = f.get("values").and_then(|x| x.as_array()) {
-                for item in vals.iter().take(top_n.max(1)) {
-                    let name = str_or(item, "name", "");
-                    let count = item["count"].as_u64().unwrap_or(0);
-                    let pct = if total > 0 { (count as f64 / total as f64) * 100.0 } else { 0.0 };
-                    lines.push(format!("  {name:<24} {count:>10}  ({pct:4.1}%)"));
+/// 类案检索结果
+fn render_similar(v: &Value) -> View {
+    let mut view = View::new();
+    let hits = v["hits"].as_array().map(Vec::as_slice).unwrap_or(&[]);
+    view.title(format!("类案 {} 篇", hits.len()), None);
+    let mut meta: Vec<String> = Vec::new();
+    let causes: Vec<&str> = v["causes"]
+        .as_array()
+        .map(|a| a.iter().filter_map(|x| x.as_str()).collect())
+        .unwrap_or_default();
+    if !causes.is_empty() {
+        meta.push(format!("推定案由 {}", causes.join("、")));
+    }
+    if let (Some(c), Some(t)) = (v["covered_packages"].as_u64(), v["total_packages"].as_u64())
+        && c < t
+    {
+        meta.push(format!("只检索了 {c} / {t} 个年份"));
+    }
+    if let Some(ms) = v["took_ms"].as_f64() {
+        meta.push(fmt_ms(ms));
+    }
+    view.meta(meta);
+    if hits.is_empty() {
+        view.note("没有找到相似的案件。");
+        return view;
+    }
+    view.push(Block::Hits(
+        hits.iter()
+            .enumerate()
+            .map(|(i, h)| {
+                let cid = opt_str(h, "case_id");
+                let id = match cid {
+                    Some(c) => format!("case/{c}"),
+                    None => format!(
+                        "{}/{}",
+                        str_or(h, "pkg", ""),
+                        h["rid"].as_u64().unwrap_or(0)
+                    ),
+                };
+                let meta = ["court", "date", "cause"]
+                    .iter()
+                    .filter_map(|k| known(h, k).map(String::from))
+                    .collect();
+                Hit {
+                    n: i + 1,
+                    title: doc_title(h),
+                    tag: cid.map(|_| Tag::new("权威案例", Style::Accent)),
+                    id: Some(id),
+                    meta,
+                    body: opt_str(h, "excerpt").map(|e| Rich::from(clip(&one_line(e), 100))),
+                    extra: opt_str(h, "reason")
+                        .map(|r| vec![r.to_string()])
+                        .unwrap_or_default(),
                 }
-            }
-        }
-    }
-    lines.join("\n")
+            })
+            .collect(),
+    ));
+    view
 }
 
-fn render_cites_rank_text(v: &Value, _tty: bool) -> String {
-    let mut lines = Vec::new();
+/// 检索结果的分布统计
+pub fn render_facets(v: &Value, top_n: usize, title: Option<String>) -> View {
+    let mut view = View::new();
     let total = v["total"].as_u64().unwrap_or(0);
-    let took = v["took_ms"].as_f64().unwrap_or(0.0);
-    lines.push(format!("高频法条榜：匹配文书共 {total} 篇（耗时 {took:.1} ms）"));
-    lines.push("\n== 法院实际适用（applied） ==".into());
-    if let Some(arr) = v.get("applied").and_then(|x| x.as_array()) {
-        for (i, item) in arr.iter().enumerate() {
-            let lbl = format_article_cn(
-                str_or(item, "law_key", ""),
-                item["art"].as_u64().unwrap_or(0) as u32,
-                item["suf"].as_u64().unwrap_or(0) as u32,
-            );
-            let cnt = item["count"].as_u64().unwrap_or(0);
-            lines.push(format!("  {:>2}. {:<28} {cnt:>10} 篇", i + 1, lbl));
-        }
+    view.title(
+        title.unwrap_or_else(|| format!("共 {} 篇文书", fmt_n(total))),
+        None,
+    );
+    let mut meta = Vec::new();
+    if let Some(w) = v["publication"]["withheld"].as_u64().filter(|n| *n > 0) {
+        meta.push(format!("其中正文未公开 {} 篇", fmt_n(w)));
     }
-    lines.push("\n== 其他提及（other） ==".into());
-    if let Some(arr) = v.get("other").and_then(|x| x.as_array()) {
-        for (i, item) in arr.iter().enumerate() {
-            let lbl = format_article_cn(
-                str_or(item, "law_key", ""),
-                item["art"].as_u64().unwrap_or(0) as u32,
-                item["suf"].as_u64().unwrap_or(0) as u32,
-            );
-            let cnt = item["count"].as_u64().unwrap_or(0);
-            lines.push(format!("  {:>2}. {:<28} {cnt:>10} 篇", i + 1, lbl));
-        }
-    }
-    lines.join("\n")
+    meta.push(fmt_ms(v["took_ms"].as_f64().unwrap_or(0.0)));
+    view.meta(meta);
+    facet_blocks(&mut view, v, top_n);
+    view
 }
 
-fn render_courts_rank_text(v: &Value, _tty: bool) -> String {
-    let mut lines = Vec::new();
-    let took = v["took_ms"].as_f64().unwrap_or(0.0);
-    lines.push(format!("高频法院榜（耗时 {took:.1} ms）"));
-    if let Some(arr) = v.get("courts").and_then(|x| x.as_array()) {
-        for (i, item) in arr.iter().enumerate() {
-            let name = str_or(item, "name", "");
-            let cnt = item["count"].as_u64().unwrap_or(0);
-            lines.push(format!("  {:>2}. {:<28} {cnt:>10} 篇", i + 1, name));
-        }
+fn rank_rows(arr: &[Value]) -> Vec<DistRow> {
+    arr.iter()
+        .map(|item| DistRow {
+            label: format_article_cn(
+                str_or(item, "law_key", ""),
+                item["art"].as_u64().unwrap_or(0) as u32,
+                item["suf"].as_u64().unwrap_or(0) as u32,
+            ),
+            count: item["count"].as_u64().unwrap_or(0),
+        })
+        .collect()
+}
+
+/// 高频法条
+fn render_cites_rank(v: &Value) -> View {
+    let mut view = View::new();
+    let total = v["total"].as_u64().unwrap_or(0);
+    view.title("高频法条", None);
+    view.meta([
+        format!("统计范围：命中的 {} 篇文书", fmt_n(total)),
+        fmt_ms(v["took_ms"].as_f64().unwrap_or(0.0)),
+    ]);
+    let applied = v["applied"].as_array().map(Vec::as_slice).unwrap_or(&[]);
+    let other = v["other"].as_array().map(Vec::as_slice).unwrap_or(&[]);
+    view.heading("法院适用", Some("作为本院裁判依据引用".into()));
+    view.push(Block::Dist {
+        rows: rank_rows(applied),
+        total: Some(total),
+    });
+    if !other.is_empty() {
+        view.heading("其他引用", Some("当事人主张、原审判决等处提到".into()));
+        view.push(Block::Dist {
+            rows: rank_rows(other),
+            total: Some(total),
+        });
     }
-    lines.join("\n")
+    view
+}
+
+/// 高频法院
+fn render_courts_rank(v: &Value) -> View {
+    let mut view = View::new();
+    view.title("高频法院", None);
+    view.meta([fmt_ms(v["took_ms"].as_f64().unwrap_or(0.0))]);
+    let rows = v["courts"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or(&[])
+        .iter()
+        .map(|c| DistRow {
+            label: str_or(c, "name", "").to_string(),
+            count: c["count"].as_u64().unwrap_or(0),
+        })
+        .collect();
+    view.push(Block::Dist { rows, total: None });
+    view
 }

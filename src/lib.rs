@@ -9,3 +9,5 @@ pub mod parse;
 pub mod project;
 pub mod render;
 pub mod slice;
+pub mod term;
+pub mod view;

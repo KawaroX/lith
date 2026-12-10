@@ -1,0 +1,32 @@
+{
+ "took_ms": 0.039797,
+ "law_key": "民法典",
+ "query_date": "2026-12-11",
+ "reason": "选用 ff808081729d1efe01729d50b5c500bf（有效），施行 2021-01-01，失效 —，查询日 2026-12-11",
+ "chosen": {
+  "version_id": "ff808081729d1efe01729d50b5c500bf",
+  "law_key": "民法典",
+  "title": "中华人民共和国民法典",
+  "category": "法律",
+  "status": "有效",
+  "effective": "2021-01-01",
+  "expires": null,
+  "n_articles": 1260,
+  "verified": null,
+  "document_available": true
+ },
+ "candidates": [
+  {
+   "version_id": "ff808081729d1efe01729d50b5c500bf",
+   "law_key": "民法典",
+   "title": "中华人民共和国民法典",
+   "category": "法律",
+   "status": "有效",
+   "effective": "2021-01-01",
+   "expires": null,
+   "n_articles": 1260,
+   "verified": null,
+   "document_available": true
+  }
+ ]
+}

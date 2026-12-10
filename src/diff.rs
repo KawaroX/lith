@@ -75,6 +75,26 @@ pub fn diff_lines<'a>(old: &'a [String], new: &'a [String]) -> Vec<DiffOp<'a>> {
     ops
 }
 
+/// 逐句对比，返回 (增删类别, 句子) 序列；两版相同时返回 None
+pub fn unit_diff(old_text: &str, new_text: &str) -> Option<Vec<(crate::view::DiffKind, String)>> {
+    use crate::view::DiffKind;
+    let old_u = split_law_units(old_text);
+    let new_u = split_law_units(new_text);
+    if old_u == new_u {
+        return None;
+    }
+    Some(
+        diff_lines(&old_u, &new_u)
+            .into_iter()
+            .map(|op| match op {
+                DiffOp::Equal(s) => (DiffKind::Same, s.to_string()),
+                DiffOp::Delete(s) => (DiffKind::Del, s.to_string()),
+                DiffOp::Insert(s) => (DiffKind::Add, s.to_string()),
+            })
+            .collect(),
+    )
+}
+
 pub fn format_unit_diff(old_text: &str, new_text: &str) -> Option<String> {
     let old_u = split_law_units(old_text);
     let new_u = split_law_units(new_text);

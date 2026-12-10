@@ -1,0 +1,237 @@
+{
+ "total": 19,
+ "offset": 0,
+ "limit": 2,
+ "took_ms": 43.965151,
+ "hits": [
+  {
+   "score": 92.23708,
+   "document": {
+    "version_id": "ff808181799df4000179b0988b7717e5",
+    "law_key": "最高人民法院关于审理民间借贷案件适用法律若干问题的规定",
+    "title": "最高人民法院关于审理民间借贷案件适用法律若干问题的规定",
+    "category": "司法解释",
+    "status": "有效",
+    "publication": "2020-12-29",
+    "effective": "2021-01-01",
+    "expires": null,
+    "verified": null,
+    "source_kind": "lawtext",
+    "source_url": "https://flk.npc.gov.cn/detail?id=ff808181799df4000179b0988b7717e5",
+    "source_file": "司法解释/ff808181799df4000179b0988b7717e5.md",
+    "source_sha256": "4b7dc5615631a40229e035a09903aad323e5b808ef784c0b6077870ab65c101a",
+    "effective_basis": "",
+    "n_articles": 31,
+    "content_status": "available",
+    "content_warnings": [],
+    "categories": [
+     "司法解释",
+     "高法司法解释"
+    ],
+    "author": "最高人民法院",
+    "publication_date": "2020-12-29",
+    "effective_date": "2021-01-01",
+    "doc_number": null,
+    "note": "2015年6月23日最高人民法院审判委员会第1655次会议通过，根据2020年8月18日最高人民法院审判委员会第1809次会议通过的《最高人民法院关于修改〈关于审理民间借贷案件适用法律若干问题的规定〉的决定》第一次修正，根据2020年12月23日最高人民法院审判委员会第1823次会议通过的《最高人民法院关于修改〈最高人民法院关于在民事审判工作中适用《中华人民共和国工会法》若干问题的解释〉等二十七件民事类司法解释的决定》第二次修正",
+    "numbering": "article",
+    "flk_url": "https://flk.npc.gov.cn/detail?id=ff808181799df4000179b0988b7717e5",
+    "source_path": "司法解释/ff808181799df4000179b0988b7717e5.md",
+    "source_commit": "4a32a73",
+    "sha256": "4b7dc5615631a40229e035a09903aad323e5b808ef784c0b6077870ab65c101a",
+    "derived_from": null,
+    "verify_note": null,
+    "crosscheck": null,
+    "warnings": [],
+    "status_id": 1,
+    "category_id": 5,
+    "notes": null,
+    "region": null,
+    "flk_status": null,
+    "region_source": null,
+    "level": "司法解释",
+    "domains": [],
+    "document_type": "司法解释"
+   },
+   "snippets": [
+    {
+     "block_id": "u-0",
+     "block_kind": "title",
+     "article": null,
+     "heading_path": [],
+     "segments": [
+      {
+       "text": "最高人民法院关于审理",
+       "highlight": false
+      },
+      {
+       "text": "民间借贷",
+       "highlight": true
+      },
+      {
+       "text": "案件适用法律若干问题的规定",
+       "highlight": false
+      }
+     ]
+    },
+    {
+     "block_id": "u-1",
+     "block_kind": "note",
+     "article": null,
+     "heading_path": [],
+     "segments": [
+      {
+       "text": "8日最高人民法院审判委员会第1809次会议通过的《最高人民法院关于修改〈关于审理",
+       "highlight": false
+      },
+      {
+       "text": "民间借贷",
+       "highlight": true
+      },
+      {
+       "text": "案件适用法律若干问题的规定〉的决定》第一次修正，根据2020年12月23日最高人民法院审判委员会第1823次会议通过的《",
+       "highlight": false
+      }
+     ]
+    },
+    {
+     "block_id": "u-2",
+     "block_kind": "preamble",
+     "article": null,
+     "heading_path": [],
+     "segments": [
+      {
+       "text": "为正确审理",
+       "highlight": false
+      },
+      {
+       "text": "民间借贷",
+       "highlight": true
+      },
+      {
+       "text": "纠纷案件，根据《中华人民共和国民法典》《中华人民共和国民事诉讼法》《中华人民共和国刑事诉讼法》等相关法律之规定，结合审判",
+       "highlight": false
+      }
+     ]
+    }
+   ],
+   "snippets_truncated": true
+  },
+  {
+   "score": 89.27462,
+   "document": {
+    "version_id": "ff80808177e757ac0178007509c71b64",
+    "law_key": "最高人民法院关于新民间借贷司法解释适用范围问题的批复",
+    "title": "最高人民法院关于新民间借贷司法解释适用范围问题的批复",
+    "category": "司法解释",
+    "status": "有效",
+    "publication": "2020-12-29",
+    "effective": "2021-01-01",
+    "expires": null,
+    "verified": null,
+    "source_kind": "lawtext",
+    "source_url": "https://flk.npc.gov.cn/detail?id=ff80808177e757ac0178007509c71b64",
+    "source_file": "司法解释/ff80808177e757ac0178007509c71b64.md",
+    "source_sha256": "8aa43565b99b48cce8ca7af3579370ed9d9c89ec130afe820d9c58aeb513d2a4",
+    "effective_basis": "",
+    "n_articles": 3,
+    "content_status": "available",
+    "content_warnings": [],
+    "categories": [
+     "司法解释",
+     "高法司法解释"
+    ],
+    "author": "最高人民法院",
+    "publication_date": "2020-12-29",
+    "effective_date": "2021-01-01",
+    "doc_number": "法释〔2020〕27号",
+    "note": "（2020年11月9日最高人民法院审判委员会",
+    "numbering": "cn",
+    "flk_url": "https://flk.npc.gov.cn/detail?id=ff80808177e757ac0178007509c71b64",
+    "source_path": "司法解释/ff80808177e757ac0178007509c71b64.md",
+    "source_commit": "4a32a73",
+    "sha256": "8aa43565b99b48cce8ca7af3579370ed9d9c89ec130afe820d9c58aeb513d2a4",
+    "derived_from": null,
+    "verify_note": null,
+    "crosscheck": null,
+    "warnings": [],
+    "status_id": 1,
+    "category_id": 5,
+    "notes": null,
+    "region": null,
+    "flk_status": null,
+    "region_source": null,
+    "level": "司法解释",
+    "domains": [],
+    "document_type": "司法解释"
+   },
+   "snippets": [
+    {
+     "block_id": "u-1",
+     "block_kind": "title",
+     "article": null,
+     "heading_path": [],
+     "segments": [
+      {
+       "text": "关于新",
+       "highlight": false
+      },
+      {
+       "text": "民间借贷",
+       "highlight": true
+      },
+      {
+       "text": "司法解释适用范围问题的批复",
+       "highlight": false
+      }
+     ]
+    },
+    {
+     "block_id": "u-6",
+     "block_kind": "preamble",
+     "article": null,
+     "heading_path": [],
+     "segments": [
+      {
+       "text": "你院《关于新",
+       "highlight": false
+      },
+      {
+       "text": "民间借贷",
+       "highlight": true
+      },
+      {
+       "text": "司法解释有关法律适用问题的请示》（粤高法〔2020〕108号）收悉。经研究，批复如下：",
+       "highlight": false
+      }
+     ]
+    },
+    {
+     "block_id": "u-7",
+     "block_kind": "para",
+     "article": {
+      "sec": 0,
+      "art": 1,
+      "suf": 0,
+      "label": "一、"
+     },
+     "heading_path": [],
+     "segments": [
+      {
+       "text": "，属于经金融监管部门批准设立的金融机构，其因从事相关金融业务引发的纠纷，不适用新",
+       "highlight": false
+      },
+      {
+       "text": "民间借贷",
+       "highlight": true
+      },
+      {
+       "text": "司法解释。",
+       "highlight": false
+      }
+     ]
+    }
+   ],
+   "snippets_truncated": false
+  }
+ ]
+}

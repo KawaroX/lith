@@ -1,0 +1,21 @@
+{
+ "took_ms": 0.033183,
+ "law_key": "合同法",
+ "query_date": "2026-12-11",
+ "reason": "“合同法”目前（2026-12-11）无现行有效版本（库中共有 1 个历史版本，可指定日期或版本号查看）",
+ "chosen": null,
+ "candidates": [
+  {
+   "version_id": "2c909fdd678bf17901678bf6053a0217",
+   "law_key": "合同法",
+   "title": "中华人民共和国合同法",
+   "category": "法律",
+   "status": "已废止",
+   "effective": "1999-10-01",
+   "expires": "2021-01-01",
+   "n_articles": 428,
+   "verified": null,
+   "document_available": true
+  }
+ ]
+}

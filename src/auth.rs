@@ -14,8 +14,7 @@ const CLIENT_ID: &str = "lith-cli";
 
 pub fn random_urlsafe(n_bytes: usize) -> Result<String> {
     let mut buf = vec![0u8; n_bytes];
-    getrandom::fill(&mut buf)
-        .map_err(|e| LithError::Internal(format!("生成随机数失败：{e}")))?;
+    getrandom::fill(&mut buf).map_err(|e| LithError::Internal(format!("生成随机数失败：{e}")))?;
     Ok(URL_SAFE_NO_PAD.encode(&buf))
 }
 
@@ -60,10 +59,8 @@ pub fn login_with_code(client: &Client, access_code: &str) -> Result<Value> {
 
 /// 方式 2：OAuth 2.0 Device Flow（RFC 8628，适合 SSH / 无浏览器终端）
 pub fn login_with_device(client: &Client) -> Result<Value> {
-    let (status, dev) = client.post_root_json(
-        "/oauth/device",
-        &json!({ "client_id": CLIENT_ID }),
-    )?;
+    let (status, dev) =
+        client.post_root_json("/oauth/device", &json!({ "client_id": CLIENT_ID }))?;
     if status != 200 {
         let msg = dev
             .get("error_description")
@@ -93,8 +90,15 @@ pub fn login_with_device(client: &Client) -> Result<Value> {
         .get("verification_uri_complete")
         .and_then(|v| v.as_str())
         .unwrap_or(verify_uri);
-    let expires_in = dev.get("expires_in").and_then(|v| v.as_u64()).unwrap_or(300);
-    let interval = dev.get("interval").and_then(|v| v.as_u64()).unwrap_or(3).max(1);
+    let expires_in = dev
+        .get("expires_in")
+        .and_then(|v| v.as_u64())
+        .unwrap_or(300);
+    let interval = dev
+        .get("interval")
+        .and_then(|v| v.as_u64())
+        .unwrap_or(3)
+        .max(1);
 
     eprintln!("请在浏览器打开以下地址并输入设备码完成授权：");
     eprintln!("  地址：{verify_complete}");
@@ -123,7 +127,9 @@ pub fn login_with_device(client: &Client) -> Result<Value> {
                 continue;
             }
             "expired_token" => {
-                return Err(LithError::Auth("设备授权码已过期，请重新运行 `lith auth login --device`".into()));
+                return Err(LithError::Auth(
+                    "设备授权码已过期，请重新运行 `lith auth login --device`".into(),
+                ));
             }
             _ => {
                 let desc = body
@@ -166,7 +172,9 @@ pub fn login_with_pkce(client: &Client, no_browser: bool) -> Result<Value> {
         eprintln!("已在浏览器打开授权页面，请在浏览器中完成确认...");
         eprintln!("如未自动弹出，请手动打开：{auth_url}");
     } else {
-        eprintln!("请在浏览器打开以下链接完成授权（无浏览器环境可改用 `lith auth login --device`）：");
+        eprintln!(
+            "请在浏览器打开以下链接完成授权（无浏览器环境可改用 `lith auth login --device`）："
+        );
         eprintln!("  {auth_url}");
     }
 
@@ -242,7 +250,9 @@ fn wait_for_callback(listener: TcpListener, timeout: Duration) -> Result<(String
             }
             Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
                 if Instant::now() >= deadline {
-                    return Err(LithError::Auth("等待浏览器回调超时（180 秒），请重试或改用 `--device`".into()));
+                    return Err(LithError::Auth(
+                        "等待浏览器回调超时（180 秒），请重试或改用 `--device`".into(),
+                    ));
                 }
                 std::thread::sleep(Duration::from_millis(80));
             }

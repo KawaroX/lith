@@ -62,10 +62,14 @@ fn int_to_cn_small(n: u32) -> String {
 pub fn parse_doc_target(raw: &str, force_case_no: bool, force_doc_id: bool) -> Result<DocTarget> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
-        return Err(LithError::Usage("请提供文书标识（案号、pkg/rid、case/<编号> 或 32 位文书编号）".into()));
+        return Err(LithError::Usage(
+            "请提供文书标识（案号、pkg/rid、case/<编号> 或 32 位文书编号）".into(),
+        ));
     }
     if force_case_no && force_doc_id {
-        return Err(LithError::Usage("--case-no 和 --doc-id 不能同时使用".into()));
+        return Err(LithError::Usage(
+            "--case-no 和 --doc-id 不能同时使用".into(),
+        ));
     }
     if force_case_no {
         return Ok(DocTarget::CaseNo(trimmed.to_string()));
@@ -76,10 +80,12 @@ pub fn parse_doc_target(raw: &str, force_case_no: bool, force_doc_id: bool) -> R
 
     // 剥离完整网页地址的协议/域名与 `/doc/` 前缀
     let mut s = trimmed;
-    if let Some(rest) = s.strip_prefix("http://").or_else(|| s.strip_prefix("https://")) {
-        if let Some((_, path)) = rest.split_once('/') {
-            s = path.split(['?', '#']).next().unwrap_or(path);
-        }
+    if let Some(rest) = s
+        .strip_prefix("http://")
+        .or_else(|| s.strip_prefix("https://"))
+        && let Some((_, path)) = rest.split_once('/')
+    {
+        s = path.split(['?', '#']).next().unwrap_or(path);
     }
     s = s.trim_start_matches('/');
     if let Some(rest) = s.strip_prefix("doc/") {
@@ -89,19 +95,25 @@ pub fn parse_doc_target(raw: &str, force_case_no: bool, force_doc_id: bool) -> R
     if let Some(case_id) = s.strip_prefix("case/") {
         let cid = case_id.trim();
         if cid.is_empty() {
-            return Err(LithError::Usage("案例编号为空，示例：case/guiding_spc:...".into()));
+            return Err(LithError::Usage(
+                "案例编号为空，示例：case/guiding_spc:...".into(),
+            ));
         }
         return Ok(DocTarget::Case(cid.to_string()));
     }
 
-    if let Some((pkg, rid_s)) = s.split_once('/') {
-        if !pkg.is_empty()
-            && !rid_s.contains('/')
-            && pkg.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
-            && let Ok(rid) = rid_s.parse::<u64>()
-        {
-            return Ok(DocTarget::PkgRid { pkg: pkg.to_string(), rid });
-        }
+    if let Some((pkg, rid_s)) = s.split_once('/')
+        && !pkg.is_empty()
+        && !rid_s.contains('/')
+        && pkg
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+        && let Ok(rid) = rid_s.parse::<u64>()
+    {
+        return Ok(DocTarget::PkgRid {
+            pkg: pkg.to_string(),
+            rid,
+        });
     }
 
     if is_hex_doc_id(trimmed) {
@@ -112,7 +124,9 @@ pub fn parse_doc_target(raw: &str, force_case_no: bool, force_doc_id: bool) -> R
 }
 
 fn is_hex_doc_id(s: &str) -> bool {
-    (s.len() == 32 || s.len() == 36) && s.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-') && s.bytes().filter(|b| b.is_ascii_hexdigit()).count() == 32
+    (s.len() == 32 || s.len() == 36)
+        && s.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-')
+        && s.bytes().filter(|b| b.is_ascii_hexdigit()).count() == 32
 }
 
 /// 解析中文数字（零一二三四五六七八九十百千）
@@ -204,7 +218,11 @@ pub fn split_combined_law_article(token: &str) -> Option<LawArticleRef> {
         if !law.is_empty()
             && let Some((art, suf)) = parse_art(rest)
         {
-            return Some(LawArticleRef { law: law.to_string(), art, suf });
+            return Some(LawArticleRef {
+                law: law.to_string(),
+                art,
+                suf,
+            });
         }
     }
     if let Some(idx) = s.rfind('第') {
@@ -214,7 +232,11 @@ pub fn split_combined_law_article(token: &str) -> Option<LawArticleRef> {
             && rest.contains('条')
             && let Some((art, suf)) = parse_art(rest)
         {
-            return Some(LawArticleRef { law: law.to_string(), art, suf });
+            return Some(LawArticleRef {
+                law: law.to_string(),
+                art,
+                suf,
+            });
         }
     }
     None
@@ -226,7 +248,9 @@ pub fn split_combined_law_article(token: &str) -> Option<LawArticleRef> {
 /// - `["刑法#133之1"]`
 pub fn parse_single_law_ref(args: &[String]) -> Result<LawArticleRef> {
     match args.len() {
-        0 => Err(LithError::Usage("请指定法规名与条号，例如：`刑法 133之1` 或 `刑法第133条之一`".into())),
+        0 => Err(LithError::Usage(
+            "请指定法规名与条号，例如：`刑法 133之1` 或 `刑法第133条之一`".into(),
+        )),
         1 => split_combined_law_article(&args[0]).ok_or_else(|| {
             LithError::Usage(format!(
                 "无法从“{}”解析条号；请写成 `刑法 133之1` 或 `刑法第133条之一`",
@@ -239,9 +263,16 @@ pub fn parse_single_law_ref(args: &[String]) -> Result<LawArticleRef> {
                 return Err(LithError::Usage("法规名为空".into()));
             }
             let (art, suf) = parse_art(&args[1]).ok_or_else(|| {
-                LithError::Usage(format!("无法解析条号“{}”（示例：577、133之1、第一百三十三条之一）", args[1]))
+                LithError::Usage(format!(
+                    "无法解析条号“{}”（示例：577、133之1、第一百三十三条之一）",
+                    args[1]
+                ))
             })?;
-            Ok(LawArticleRef { law: law.to_string(), art, suf })
+            Ok(LawArticleRef {
+                law: law.to_string(),
+                art,
+                suf,
+            })
         }
         _ => Err(LithError::Usage(format!(
             "参数过多：期望 `<法规> <条号>` 或 `<法规第N条>`，实际收到 {} 个参数",
@@ -255,7 +286,9 @@ pub fn parse_single_law_ref(args: &[String]) -> Result<LawArticleRef> {
 /// 也支持混合单token：`["民法典第577条", "584", "合同法第107条"]`
 pub fn parse_multi_law_refs(args: &[String]) -> Result<Vec<LawArticleRef>> {
     if args.is_empty() {
-        return Err(LithError::Usage("请至少指定一条法条，例如：`民法典 577` 或 `民法典 577 584 合同法 107`".into()));
+        return Err(LithError::Usage(
+            "请至少指定一条法条，例如：`民法典 577` 或 `民法典 577 584 合同法 107`".into(),
+        ));
     }
     let mut out = Vec::new();
     let mut current_law: Option<String> = None;
@@ -281,7 +314,9 @@ pub fn parse_multi_law_refs(args: &[String]) -> Result<Vec<LawArticleRef>> {
         current_law = Some(law);
     }
     if out.is_empty() {
-        return Err(LithError::Usage("未解析到条号；请提供 `<法规> <条号>`，例如：`民法典 577`".into()));
+        return Err(LithError::Usage(
+            "未解析到条号；请提供 `<法规> <条号>`，例如：`民法典 577`".into(),
+        ));
     }
     Ok(out)
 }
@@ -319,13 +354,65 @@ pub fn parse_range(raw: &str) -> Result<(usize, Option<usize>)> {
 /// 复刻 `web/src/lib/cases.ts` 逻辑，剥离裁判文书专用语法并记录被忽略的片段。
 pub fn clean_case_query(q: &str) -> (String, Vec<String>) {
     const JUDGMENT_PREFIXES: &[&str] = &[
-        "首部:", "诉辩:", "原审:", "查明:", "本院认为:", "主文:", "尾部:", "附录:",
-        "首部：", "诉辩：", "原审：", "查明：", "本院认为：", "主文：", "尾部：", "附录：",
-        "审级:", "层级:", "法院层级:", "地区:", "省份:", "地市:", "区县:",
-        "程序:", "文书类型:", "案件类型:", "案由:", "法院:", "法院全名:", "日期:", "裁判日期:",
-        "审级：", "层级：", "法院层级：", "地区：", "省份：", "地市：", "区县：",
-        "程序：", "文书类型：", "案件类型：", "案由：", "法院：", "法院全名：", "日期：", "裁判日期：",
-        "head:", "s_head:", "s_party:", "s_prior:", "s_facts:", "s_reason:", "s_holding:", "s_tail:", "s_appendix:",
+        "首部:",
+        "诉辩:",
+        "原审:",
+        "查明:",
+        "本院认为:",
+        "主文:",
+        "尾部:",
+        "附录:",
+        "首部：",
+        "诉辩：",
+        "原审：",
+        "查明：",
+        "本院认为：",
+        "主文：",
+        "尾部：",
+        "附录：",
+        "审级:",
+        "层级:",
+        "法院层级:",
+        "地区:",
+        "省份:",
+        "地市:",
+        "区县:",
+        "程序:",
+        "文书类型:",
+        "案件类型:",
+        "案由:",
+        "法院:",
+        "法院全名:",
+        "日期:",
+        "裁判日期:",
+        "审级：",
+        "层级：",
+        "法院层级：",
+        "地区：",
+        "省份：",
+        "地市：",
+        "区县：",
+        "程序：",
+        "文书类型：",
+        "案件类型：",
+        "案由：",
+        "法院：",
+        "法院全名：",
+        "日期：",
+        "裁判日期：",
+        "head:",
+        "s_claims:",
+        "s_lower:",
+        "s_facts:",
+        "s_reason:",
+        "s_judg:",
+        "s_tail:",
+        "s_appx:",
+        "s_head:",
+        "s_party:",
+        "s_prior:",
+        "s_holding:",
+        "s_appendix:",
     ];
 
     let mut kept = Vec::new();
@@ -351,9 +438,35 @@ pub fn clean_case_query(q: &str) -> (String, Vec<String>) {
             // 如果是分面/法院/案由/日期筛选，整项忽略
             let is_section = matches!(
                 *pref,
-                "首部:" | "诉辩:" | "原审:" | "查明:" | "本院认为:" | "主文:" | "尾部:" | "附录:"
-                    | "首部：" | "诉辩：" | "原审：" | "查明：" | "本院认为：" | "主文：" | "尾部：" | "附录："
-                    | "head:" | "s_head:" | "s_party:" | "s_prior:" | "s_facts:" | "s_reason:" | "s_holding:" | "s_tail:" | "s_appendix:"
+                "首部:"
+                    | "诉辩:"
+                    | "原审:"
+                    | "查明:"
+                    | "本院认为:"
+                    | "主文:"
+                    | "尾部:"
+                    | "附录:"
+                    | "首部："
+                    | "诉辩："
+                    | "原审："
+                    | "查明："
+                    | "本院认为："
+                    | "主文："
+                    | "尾部："
+                    | "附录："
+                    | "head:"
+                    | "s_claims:"
+                    | "s_lower:"
+                    | "s_facts:"
+                    | "s_reason:"
+                    | "s_judg:"
+                    | "s_tail:"
+                    | "s_appx:"
+                    | "s_head:"
+                    | "s_party:"
+                    | "s_prior:"
+                    | "s_holding:"
+                    | "s_appendix:"
             );
             if is_section && !rest.is_empty() {
                 ignored.push(pref.trim_end_matches([':', '：']).to_string() + ":");
@@ -418,26 +531,78 @@ pub fn parse_case_type(raw: &str) -> Result<(Option<&'static str>, Option<&'stat
     }
 }
 
+/// 公历日期与 1970-01-01 起的天数互换（Howard Hinnant 的 days_from_civil / civil_from_days）
+fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
+    let y = if m <= 2 { y - 1 } else { y };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let mp = (m + 9) % 12;
+    let doy = (153 * mp + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146_097 + doe - 719_468
+}
+
+fn civil_from_days(z: i64) -> (i64, i64, i64) {
+    let z = z + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146_096) / 365;
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    (if m <= 2 { y + 1 } else { y }, m, d)
+}
+
+/// `YYYY-MM-DD` 的前一天
+pub fn prev_day(date: &str) -> Option<String> {
+    let mut it = date.trim().splitn(3, '-');
+    let y: i64 = it.next()?.parse().ok()?;
+    let m: i64 = it.next()?.parse().ok()?;
+    let d: i64 = it.next()?.get(..2)?.parse().ok()?;
+    let (y, m, d) = civil_from_days(days_from_civil(y, m, d) - 1);
+    Some(format!("{y:04}-{m:02}-{d:02}"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
+    fn previous_day() {
+        assert_eq!(prev_day("2021-01-01").as_deref(), Some("2020-12-31"));
+        assert_eq!(prev_day("2024-03-01").as_deref(), Some("2024-02-29"));
+        assert_eq!(prev_day("2015-11-01").as_deref(), Some("2015-10-31"));
+    }
+
+    #[test]
     fn parses_doc_targets() {
         assert_eq!(
             parse_doc_target("2019/7082777", false, false).unwrap(),
-            DocTarget::PkgRid { pkg: "2019".into(), rid: 7082777 }
+            DocTarget::PkgRid {
+                pkg: "2019".into(),
+                rid: 7082777
+            }
         );
         assert_eq!(
             parse_doc_target("https://lithica.kawaro.space/doc/2021s/42", false, false).unwrap(),
-            DocTarget::PkgRid { pkg: "2021s".into(), rid: 42 }
+            DocTarget::PkgRid {
+                pkg: "2021s".into(),
+                rid: 42
+            }
         );
         assert_eq!(
             parse_doc_target("case/guiding_spc:1", false, false).unwrap(),
             DocTarget::Case("guiding_spc:1".into())
         );
         assert_eq!(
-            parse_doc_target("https://lithica.kawaro.space/doc/case/guiding_spc:1", false, false).unwrap(),
+            parse_doc_target(
+                "https://lithica.kawaro.space/doc/case/guiding_spc:1",
+                false,
+                false
+            )
+            .unwrap(),
             DocTarget::Case("guiding_spc:1".into())
         );
         assert_eq!(
@@ -460,20 +625,40 @@ mod tests {
         assert_eq!(
             refs,
             vec![
-                LawArticleRef { law: "民法典".into(), art: 577, suf: 0 },
-                LawArticleRef { law: "民法典".into(), art: 584, suf: 0 },
-                LawArticleRef { law: "合同法".into(), art: 107, suf: 0 },
+                LawArticleRef {
+                    law: "民法典".into(),
+                    art: 577,
+                    suf: 0
+                },
+                LawArticleRef {
+                    law: "民法典".into(),
+                    art: 584,
+                    suf: 0
+                },
+                LawArticleRef {
+                    law: "合同法".into(),
+                    art: 107,
+                    suf: 0
+                },
             ]
         );
 
         let single = parse_single_law_ref(&["刑法第133条之一".into()]).unwrap();
-        assert_eq!(single, LawArticleRef { law: "刑法".into(), art: 133, suf: 1 });
+        assert_eq!(
+            single,
+            LawArticleRef {
+                law: "刑法".into(),
+                art: 133,
+                suf: 1
+            }
+        );
         assert_eq!(single.display_cn(), "刑法第133条之一");
     }
 
     #[test]
     fn cleans_case_query_and_reports_ignored() {
-        let (clean, ignored) = clean_case_query("本院认为:\"砍头息\" @@刑法#133之1 审级:高级 醉酒驾驶");
+        let (clean, ignored) =
+            clean_case_query("本院认为:\"砍头息\" @@刑法#133之1 审级:高级 醉酒驾驶");
         assert_eq!(clean, "砍头息 醉酒驾驶");
         assert_eq!(ignored, vec!["本院认为:", "@@刑法#133之1", "审级:高级"]);
     }

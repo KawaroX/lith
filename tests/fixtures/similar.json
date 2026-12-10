@@ -1,0 +1,39 @@
+{
+ "hits": [
+  {
+   "group": "basic",
+   "pkg": "2022",
+   "rid": 5985771,
+   "case_id": null,
+   "title": "苏某与李某民间借贷纠纷一审民事判决书",
+   "court": "应县人民法院",
+   "cause": "民间借贷纠纷",
+   "date": "2022-01-27",
+   "reason": "查明事实均涉及「款时预先扣除了一个月的」",
+   "excerpt": "为月利率20‰,利息结算至2020年2月29日。另查明,该借条约定上付利息,原告苏某在出借借款时预先扣除了一个月的利息600元,实际出借金额为29400元。该笔",
+   "similarity_rank": 1,
+   "similar_count": 0
+  },
+  {
+   "group": "basic",
+   "pkg": "2021s",
+   "rid": 4523911,
+   "case_id": null,
+   "title": "苏某、梁某强民间借贷纠纷民事一审民事判决书",
+   "court": "佛山市顺德区人民法院",
+   "cause": "民间借贷纠纷",
+   "date": "2021-12-13",
+   "reason": "查明事实均涉及「交付借款时预先扣除了一个」",
+   "excerpt": "日,借款利息按月利息3%计算。原告于签订该协议当天向被告转账交付借款67900元,原告自认在交付借款时预先扣除了一个月的利息2100元。原告主张被告于2019年",
+   "similarity_rank": 9,
+   "similar_count": 0
+  }
+ ],
+ "causes": [],
+ "covered_packages": 19,
+ "total_packages": 19,
+ "curated_available": true,
+ "authority_count": 7260,
+ "idf_scope": null,
+ "idf_documents": 0
+}

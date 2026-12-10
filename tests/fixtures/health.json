@@ -1,0 +1,149 @@
+{
+ "took_ms": 0.045366,
+ "data_version": "44e53bd82d1a6ad72ceb04dbfb16dec5b0ca9bc34733047c1628c26a32796c9f",
+ "docs": 101994272,
+ "judgments": [
+  {
+   "pkg": "1985",
+   "year": "1985",
+   "docs": 610,
+   "tombstones": 0,
+   "segments": 6
+  },
+  {
+   "pkg": "2000",
+   "year": "2000",
+   "docs": 118612,
+   "tombstones": 0,
+   "segments": 29
+  },
+  {
+   "pkg": "2010",
+   "year": "2010",
+   "docs": 150106,
+   "tombstones": 0,
+   "segments": 27
+  },
+  {
+   "pkg": "2011",
+   "year": "2011",
+   "docs": 91169,
+   "tombstones": 0,
+   "segments": 28
+  },
+  {
+   "pkg": "2012",
+   "year": "2012",
+   "docs": 154260,
+   "tombstones": 0,
+   "segments": 31
+  },
+  {
+   "pkg": "2013",
+   "year": "2013",
+   "docs": 952893,
+   "tombstones": 0,
+   "segments": 43
+  },
+  {
+   "pkg": "2014",
+   "year": "2014",
+   "docs": 4787325,
+   "tombstones": 0,
+   "segments": 65
+  },
+  {
+   "pkg": "2015",
+   "year": "2015",
+   "docs": 6989601,
+   "tombstones": 0,
+   "segments": 81
+  },
+  {
+   "pkg": "2016",
+   "year": "2016",
+   "docs": 8679735,
+   "tombstones": 0,
+   "segments": 93
+  },
+  {
+   "pkg": "2017",
+   "year": "2017",
+   "docs": 10979613,
+   "tombstones": 0,
+   "segments": 98
+  },
+  {
+   "pkg": "2018",
+   "year": "2018",
+   "docs": 6095814,
+   "tombstones": 0,
+   "segments": 60
+  },
+  {
+   "pkg": "2019",
+   "year": "2019",
+   "docs": 8275941,
+   "tombstones": 0,
+   "segments": 36
+  },
+  {
+   "pkg": "2020",
+   "year": "2020",
+   "docs": 17538800,
+   "tombstones": 0,
+   "segments": 49
+  },
+  {
+   "pkg": "2021",
+   "year": "2021",
+   "docs": 7504117,
+   "tombstones": 0,
+   "segments": 30
+  },
+  {
+   "pkg": "2021s",
+   "year": "2021",
+   "docs": 7133981,
+   "tombstones": 5586,
+   "segments": 27
+  },
+  {
+   "pkg": "2022",
+   "year": "2022",
+   "docs": 9177966,
+   "tombstones": 0,
+   "segments": 29
+  },
+  {
+   "pkg": "2023",
+   "year": "2023",
+   "docs": 5915594,
+   "tombstones": 0,
+   "segments": 28
+  },
+  {
+   "pkg": "2024",
+   "year": "2024",
+   "docs": 3737639,
+   "tombstones": 0,
+   "segments": 24
+  },
+  {
+   "pkg": "2025",
+   "year": "2025",
+   "docs": 3710496,
+   "tombstones": 0,
+   "segments": 24
+  }
+ ],
+ "cases": 29038,
+ "publication_ready": true,
+ "laws": {
+  "documents": 33197,
+  "documents_ready": true,
+  "articles": 1320801,
+  "segments": 1,
+  "facet_names": 7243
+ }
+}

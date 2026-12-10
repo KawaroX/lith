@@ -17,13 +17,19 @@ impl FieldSpec {
         if !self.top_fields.is_empty() {
             out.push_str(&format!("  顶层字段: {}\n", self.top_fields.join(", ")));
         }
-        if let Some(key) = self.item_key {
-            if !self.item_fields.is_empty() {
-                out.push_str(&format!("  列表条目({key}): {}\n", self.item_fields.join(", ")));
-            }
+        if let Some(key) = self.item_key
+            && !self.item_fields.is_empty()
+        {
+            out.push_str(&format!(
+                "  列表条目({key}): {}\n",
+                self.item_fields.join(", ")
+            ));
         }
         if !self.computed_fields.is_empty() {
-            out.push_str(&format!("  客户端计算字段: {}\n", self.computed_fields.join(", ")));
+            out.push_str(&format!(
+                "  客户端计算字段: {}\n",
+                self.computed_fields.join(", ")
+            ));
         }
         out.push_str("提示：可用点路径穿透对象与数组（如 `cites.law_key,cites.art`），也可用 `--jsonl` 逐行输出或 `--raw` 去引号输出标量。");
         out
@@ -70,6 +76,9 @@ pub struct OutputOptions {
     pub raw: bool,
     pub list_fields: bool,
     pub plain: bool,
+    /// 输出被管道读取时也按终端阅读排版
+    pub pretty: bool,
+    pub no_pager: bool,
     pub max_chars: Option<usize>,
     pub no_truncate: bool,
 }
@@ -118,7 +127,7 @@ pub fn render_projected(value: &Value, spec: &FieldSpec, opts: &OutputOptions) -
         .map_err(|e| LithError::Internal(format!("序列化 JSON 失败：{e}")))
 }
 
-/// CEO 拍板格式：列表简写保留精简外层 `{"total": N, "<item_key>": [...]}`；
+/// 列表简写保留精简外层 `{"total": N, "<item_key>": [...]}`；
 /// 若响应本身没有 `total`（例如不需要 total 的接口），则只保留 `{"<item_key>": [...]}`。
 fn project_list_shorthand(value: &Value, item_key: &str, fields: &[String]) -> Value {
     let mut out = Map::new();
@@ -138,7 +147,12 @@ fn project_list_shorthand(value: &Value, item_key: &str, fields: &[String]) -> V
     Value::Object(out)
 }
 
-fn render_jsonl(value: &Value, spec: &FieldSpec, fields: &[String], use_shorthand: bool) -> Result<String> {
+fn render_jsonl(
+    value: &Value,
+    spec: &FieldSpec,
+    fields: &[String],
+    use_shorthand: bool,
+) -> Result<String> {
     let items: Vec<Value> = if let Some(key) = spec.item_key
         && let Some(arr) = value.get(key).and_then(|v| v.as_array())
     {
@@ -227,7 +241,8 @@ fn array_to_raw(arr: &[Value]) -> Result<String> {
             lines.push(s);
         } else {
             return Err(LithError::Usage(
-                "--raw 仅适用于单列标量输出；当前结果包含多个字段，请去掉 `--raw` 或改用 `--jsonl`".into(),
+                "--raw 仅适用于单列标量输出；当前结果包含多个字段，请去掉 `--raw` 或改用 `--jsonl`"
+                    .into(),
             ));
         }
     }
@@ -341,7 +356,10 @@ mod tests {
         let rendered = render_projected(&data, &SEARCH_SPEC, &opts).unwrap();
         let parsed: Value = serde_json::from_str(&rendered).unwrap();
         assert_eq!(parsed["total"], 42);
-        assert_eq!(parsed["hits"][0], json!({"pkg": "2019", "rid": 1, "case_no": "A号"}));
+        assert_eq!(
+            parsed["hits"][0],
+            json!({"pkg": "2019", "rid": 1, "case_no": "A号"})
+        );
         assert!(parsed.get("offset").is_none());
     }
 

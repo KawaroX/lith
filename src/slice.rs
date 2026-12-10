@@ -3,22 +3,36 @@ use crate::parse::{format_article_cn, parse_range};
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 
-/// 标准 8 段中文名与服务端 field 名映射
+/// 八段中文名与服务端 `section_spans[].field` 的对应（与 lithica-server 一致）
 pub const SECTION_ALIASES: &[(&str, &str)] = &[
     ("首部", "head"),
-    ("诉辩", "s_party"),
-    ("原审", "s_prior"),
+    ("诉辩", "s_claims"),
+    ("原审", "s_lower"),
     ("查明", "s_facts"),
     ("本院认为", "s_reason"),
-    ("主文", "s_holding"),
+    ("主文", "s_judg"),
     ("尾部", "s_tail"),
-    ("附录", "s_appendix"),
+    ("附录", "s_appx"),
+];
+
+/// 0.1.0 用过的英文段名，作为输入别名继续接受
+const LEGACY_SECTION_NAMES: &[(&str, &str)] = &[
+    ("s_head", "head"),
+    ("s_party", "s_claims"),
+    ("s_prior", "s_lower"),
+    ("s_holding", "s_judg"),
+    ("s_appendix", "s_appx"),
 ];
 
 pub fn canonical_section_field(input: &str) -> Result<(&'static str, &'static str)> {
     let s = input.trim();
+    let s = LEGACY_SECTION_NAMES
+        .iter()
+        .find(|(old, _)| s.eq_ignore_ascii_case(old))
+        .map(|(_, new)| *new)
+        .unwrap_or(s);
     for &(cn, field) in SECTION_ALIASES {
-        if s == cn || s.eq_ignore_ascii_case(field) || (field == "head" && s.eq_ignore_ascii_case("s_head")) {
+        if s == cn || s.eq_ignore_ascii_case(field) {
             return Ok((cn, field));
         }
     }
@@ -65,9 +79,12 @@ pub fn apply_doc_slice(
     let total_chars = char_len(text);
 
     // 互斥检查：显式 --sec / --para / --chars 优先
-    let mode_count = usize::from(sec.is_some()) + usize::from(para.is_some()) + usize::from(chars.is_some());
+    let mode_count =
+        usize::from(sec.is_some()) + usize::from(para.is_some()) + usize::from(chars.is_some());
     if mode_count > 1 {
-        return Err(LithError::Usage("--sec、--para、--chars 每次只能选一种切片方式".into()));
+        return Err(LithError::Usage(
+            "--sec、--para、--chars 每次只能选一种切片方式".into(),
+        ));
     }
 
     if let Some(sec_arg) = sec {
@@ -138,8 +155,8 @@ pub fn apply_doc_slice(
         let total_paras = paras.len();
         let end_p = end_p_opt.unwrap_or(total_paras).min(total_paras);
         let mut lines = Vec::new();
-        for idx in start_p.min(total_paras)..end_p {
-            if let Some(pair) = paras[idx].as_array() {
+        for p in paras.iter().take(end_p).skip(start_p.min(total_paras)) {
+            if let Some(pair) = p.as_array() {
                 let s = pair.first().and_then(|v| v.as_u64()).unwrap_or(0) as usize;
                 let e = pair.get(1).and_then(|v| v.as_u64()).unwrap_or(0) as usize;
                 lines.push(slice_chars(text, s, e));
@@ -148,7 +165,9 @@ pub fn apply_doc_slice(
         let next_cmd = if end_p < total_paras {
             let step = (end_p - start_p).max(5);
             let next_end = (end_p + step).min(total_paras);
-            Some(format!("lith doc show {target_hint} --para {end_p}..{next_end}"))
+            Some(format!(
+                "lith doc show {target_hint} --para {end_p}..{next_end}"
+            ))
         } else {
             None
         };
@@ -170,7 +189,9 @@ pub fn apply_doc_slice(
         let next_cmd = if end_c < total_chars {
             let step = (end_c - s_clamped).max(4000);
             let next_end = (end_c + step).min(total_chars);
-            Some(format!("lith doc show {target_hint} --chars {end_c}..{next_end}"))
+            Some(format!(
+                "lith doc show {target_hint} --chars {end_c}..{next_end}"
+            ))
         } else {
             None
         };
@@ -203,12 +224,15 @@ pub fn apply_doc_slice(
         .unwrap_or_default();
     let mut selected_sections = Vec::new();
     let mut pieces = Vec::new();
-    for target_field in ["s_reason", "s_holding"] {
+    for target_field in ["s_reason", "s_judg"] {
         for sp in &spans {
             if sp.get("field").and_then(|v| v.as_str()) == Some(target_field) {
                 let s = sp.get("start").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
                 let e = sp.get("end").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
-                let sp_name = sp.get("name").and_then(|v| v.as_str()).unwrap_or(target_field);
+                let sp_name = sp
+                    .get("name")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or(target_field);
                 let body = slice_chars(text, s, e);
                 selected_sections.push(json!({
                     "field": target_field,
@@ -300,12 +324,17 @@ pub fn apply_text_budget(text: &str, max_chars: Option<usize>, next_hint: Option
         _ => prefix.as_str(),
     };
     let shown = char_len(cut);
-    let mut out = cut.to_string();
-    out.push_str(&format!("\n\n... [已按预算截断：显示 {shown} / 共 {total} 字]"));
-    if let Some(hint) = next_hint {
-        out.push_str(&format!("\n续读建议：{hint}"));
-    } else {
-        out.push_str("\n如需完整输出，请加 `--no-truncate` 或 `--max-chars <N>`。");
+    let mut out = cut.trim_end().to_string();
+    let (shown, total) = (
+        crate::view::fmt_n(shown as u64),
+        crate::view::fmt_n(total as u64),
+    );
+    out.push_str(&format!(
+        "\n\n（输出较长，只显示了前 {shown} 字，共 {total} 字。"
+    ));
+    match next_hint {
+        Some(hint) => out.push_str(&format!("接着读：`{hint}`）")),
+        None => out.push_str("要完整输出，加 `--no-truncate`，或用 `--max-chars <字数>` 调整。）"),
     }
     out
 }
@@ -332,7 +361,7 @@ mod tests {
             "section_spans": [
                 {"field": "head", "name": "首部", "start": 0, "end": 4},
                 {"field": "s_reason", "name": "本院认为", "start": 5, "end": 11},
-                {"field": "s_holding", "name": "主文", "start": 12, "end": 16}
+                {"field": "s_judg", "name": "主文", "start": 12, "end": 16}
             ],
             "paragraphs": [[0, 4], [5, 11], [12, 16]],
             "cites": []

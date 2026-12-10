@@ -68,332 +68,240 @@ impl Drop for MockServer {
     }
 }
 
+/// 测试数据取自试用服务的真实响应（`tests/fixtures/`），只替换了律师、审判人员等姓名
+fn fx(name: &str) -> Value {
+    let p = format!("{}/tests/fixtures/{name}", env!("CARGO_MANIFEST_DIR"));
+    serde_json::from_str(&std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{p}: {e}")))
+        .unwrap()
+}
+
+fn qparam(query: &str, key: &str) -> Option<String> {
+    url::form_urlencoded::parse(query.as_bytes())
+        .find(|(k, _)| k == key)
+        .map(|(_, v)| v.into_owned())
+}
+
+const MFD_VERSION: &str = "ff808081729d1efe01729d50b5c500bf";
+
 fn route_mock(method: &str, target: &str, raw_req: &str) -> (u16, Value) {
     let (path, query) = target.split_once('?').unwrap_or((target, ""));
+    let q = |k: &str| qparam(query, k);
 
-    // 测试错误状态码路由
+    // 错误状态码（401 的原文是登录网关写给网页用户的，CLI 应换成自己的说明）
     if path == "/api/test/unauth" {
-        return (401, json!({"error": "登录已过期，请刷新页面重新输入访问码。"}));
+        return (
+            401,
+            json!({"error": "登录已过期，请刷新页面重新输入访问码。"}),
+        );
     }
     if path == "/api/test/notfound" {
         return (404, json!({"error": "目标不存在", "code": "not_found"}));
     }
     if path == "/api/test/ratelimit" {
-        return (429, json!({"error": "请求过于频繁，请稍后再试。", "code": "rate_limited", "retry_after": 12}));
+        return (
+            429,
+            json!({"error": "请求过于频繁，请稍后再试。", "code": "rate_limited", "retry_after": 12}),
+        );
     }
 
     match (method, path) {
         ("POST", "/oauth/token") => {
             if raw_req.contains("GOOD-12345") {
-                (200, json!({"access_token": "lt_c.page01.1999999999.sig", "token_type": "Bearer", "expires_in": 2592000, "expires_at": 1999999999}))
+                (
+                    200,
+                    json!({"access_token": "lt_c.page01.1999999999.sig", "token_type": "Bearer", "expires_in": 2592000, "expires_at": 1999999999}),
+                )
             } else {
-                (401, json!({"error": "invalid_grant", "error_description": "访问码不正确。"}))
+                (
+                    401,
+                    json!({"error": "invalid_grant", "error_description": "访问码不正确。"}),
+                )
             }
         }
-        ("GET", "/api/auth/whoami") => (
-            200,
-            json!({"authenticated": true, "mode": "token", "kind": "code", "campus": false, "expires_at": 1999999999}),
-        ),
-        ("GET", "/api/health") => (
-            200,
-            json!({"took_ms": 0.2, "docs": 102000000, "laws": {"articles": 1300000}, "law_documents": {"documents": 31000}, "cases": {"docs": 22000}}),
-        ),
-        ("GET", "/api/search") => (
-            200,
-            json!({
-                "took_ms": 12.3,
-                "total": 18605,
-                "offset": 0,
-                "limit": 5,
-                "sort": "relevance",
-                "notes": [],
-                "hits": [
-                    {
-                        "pkg": "2019",
-                        "year": "2019",
-                        "rid": 7082777,
-                        "doc_id": "0123456789abcdef0123456789abcdef",
-                        "score": 15.2,
-                        "case_no": "（2019）闽0104刑初413号",
-                        "title": "某民间借贷判决书",
-                        "display_title": "某民间借贷判决书",
-                        "court": "福州市仓山区人民法院",
-                        "court_level": "基层",
-                        "judge_date": "2019-06-18",
-                        "cause": "民间借贷纠纷",
-                        "snippets": [{"text": "……扣除砍头息后按实际出借本金计算……"}]
-                    },
-                    {
-                        "pkg": "2020",
-                        "year": "2020",
-                        "rid": 88,
-                        "doc_id": "fedcba9876543210fedcba9876543210",
-                        "score": 11.0,
-                        "case_no": "（2020）京01民终12号",
-                        "title": "二审民事判决书",
-                        "display_title": "二审民事判决书",
-                        "court": "北京市第一中级人民法院",
-                        "court_level": "中级",
-                        "judge_date": "2020-08-01",
-                        "cause": "民间借贷纠纷",
-                        "snippets": []
-                    }
-                ]
-            }),
-        ),
-        ("GET", "/api/cases/search") => (
-            200,
-            json!({
-                "total": 12,
-                "took_ms": 3.1,
-                "collections": ["guiding_spc"],
-                "categories": ["指导性案例"],
-                "category_counts": {"指导性案例": 5, "公报案例": 7},
-                "hits": [{
-                    "summary": {
-                        "case_id": "guiding_spc:1",
-                        "title": "指导案例1号：上海中原物业顾问有限公司诉陶德华居间合同纠纷案",
-                        "category": "指导性案例",
-                        "court": "最高人民法院",
-                        "published": "2011-12-20",
-                        "judge_date": "2011-12-20"
-                    },
-                    "preview": "裁判要点：跳单违约的认定标准。",
-                    "judgments": []
-                }]
-            }),
-        ),
-        ("GET", "/api/cases/record/guiding_spc:1") => (
-            200,
-            json!({
-                "took_ms": 1.2,
-                "summary": {
-                    "case_id": "guiding_spc:1",
-                    "title": "指导案例1号",
-                    "category": "指导性案例",
-                    "court": "最高人民法院",
-                    "published": "2011-12-20"
-                },
-                "holding": "卖方通过其他中介成交不构成跳单违约。",
-                "text": "完整权威案例正文内容示例。",
-                "details": [],
-                "references": [],
-                "judgments": []
-            }),
-        ),
+        // 与 deploy/trial-gate/gate.py 的 auth_whoami 一致
+        ("GET", "/api/auth/whoami") => {
+            if raw_req
+                .to_ascii_lowercase()
+                .contains("authorization: bearer")
+            {
+                (
+                    200,
+                    json!({"authenticated": true, "mode": "token", "kind": "code", "campus": false, "expires_at": 1999999999}),
+                )
+            } else {
+                (401, json!({"authenticated": false, "error": "未认证"}))
+            }
+        }
+        ("GET", "/api/health") => (200, fx("health.json")),
+        ("GET", "/api/search") => (200, fx("search.json")),
+        ("GET", "/api/cases/search") => (200, fx("cases_search.json")),
+        ("GET", "/api/cases/record/2024-08-2-103-008") => (200, fx("case_record.json")),
         ("GET", "/api/lookup") => {
-            if query.contains("multi") {
+            if q("case_no").as_deref() == Some("multi") {
+                let m = fx("lookup.json")["matches"][0].clone();
+                let mut a = m.clone();
+                let mut b = m;
+                a["rid"] = json!(1);
+                b["rid"] = json!(2);
                 (
                     200,
-                    json!({
-                        "took_ms": 2.0,
-                        "total": 2,
-                        "truncated": false,
-                        "duplicate_doc_id": false,
-                        "matches": [
-                            {"pkg": "2019", "year": "2019", "rid": 1, "doc_id": "aaa", "body_withheld": false, "case_no": "multi", "display_title": "文书一", "court": "甲院", "judge_date": "2019-01-01"},
-                            {"pkg": "2019", "year": "2019", "rid": 2, "doc_id": "bbb", "body_withheld": false, "case_no": "multi", "display_title": "文书二", "court": "乙院", "judge_date": "2019-01-02"}
-                        ]
-                    }),
+                    json!({"took_ms": 1.0, "total": 2, "truncated": false, "duplicate_doc_id": false, "note": null, "matches": [a, b]}),
                 )
             } else {
-                (
-                    200,
-                    json!({
-                        "took_ms": 1.5,
-                        "total": 1,
-                        "truncated": false,
-                        "duplicate_doc_id": false,
-                        "matches": [
-                            {"pkg": "2019", "year": "2019", "rid": 7082777, "doc_id": "0123456789abcdef0123456789abcdef", "body_withheld": false, "case_no": "（2019）闽0104刑初413号", "display_title": "某判决书", "court": "福州市仓山区人民法院", "judge_date": "2019-06-18"}
-                        ]
-                    }),
-                )
+                (200, fx("lookup.json"))
             }
         }
-        ("GET", "/api/doc/2019/7082777") => {
-            // 注意包含生僻字 𠀀（4字节 UTF-8，1个 Unicode 码点），验证 char 码点切片！
-            let text = "首部：原告张三。\n本院认为：构成𠀀砍头息。\n主文：驳回诉请。";
-            let chars: Vec<char> = text.chars().collect();
-            let s1_end = chars.iter().position(|&c| c == '\n').unwrap();
-            let s2_start = s1_end + 1;
-            let s2_end = s2_start + chars[s2_start..].iter().position(|&c| c == '\n').unwrap();
-            let s3_start = s2_end + 1;
-            let s3_end = chars.len();
-            (
-                200,
-                json!({
-                    "took_ms": 4.2,
-                    "pkg": "2019",
-                    "year": "2019",
-                    "rid": 7082777,
-                    "doc_id": "0123456789abcdef0123456789abcdef",
-                    "body_withheld": false,
-                    "case_no": "（2019）闽0104刑初413号",
-                    "title": "民间借贷判决书",
-                    "display_title": "民间借贷判决书",
-                    "court": "福州市仓山区人民法院",
-                    "court_level": "基层",
-                    "judge_date": "2019-06-18",
-                    "cause": "民间借贷纠纷",
-                    "doc_type": "判决书",
-                    "procedure": "民事一审",
-                    "text": text,
-                    "paragraphs": [[0, s1_end], [s2_start, s2_end], [s3_start, s3_end]],
-                    "paragraph_breaks": [],
-                    "sections": [],
-                    "section_spans": [
-                        {"field": "head", "name": "首部", "start": 0, "end": s1_end, "norm_start": 0, "norm_end": s1_end},
-                        {"field": "s_reason", "name": "本院认为", "start": s2_start, "end": s2_end, "norm_start": s2_start, "norm_end": s2_end},
-                        {"field": "s_holding", "name": "主文", "start": s3_start, "end": s3_end, "norm_start": s3_start, "norm_end": s3_end}
-                    ],
-                    "cites": [
-                        {"law_key": "刑法", "art": 264, "suf": 0, "version_id": "flk:刑法:2015", "effective": "2015-11-01", "version_status": "effective", "inferred_previous": false},
-                        {"law_key": "刑法", "art": 264, "suf": 0, "version_id": "flk:刑法:2015", "effective": "2015-11-01", "version_status": "effective", "inferred_previous": false}
-                    ],
-                    "repairs": []
-                }),
-            )
+        ("GET", "/api/doc/2024/2453205") => (200, fx("doc.json")),
+        ("GET", "/api/doc/2024/2453205/related") => (200, fx("related.json")),
+        ("POST", "/api/search/similar") => (200, fx("similar.json")),
+        ("GET", "/api/facets") => (200, fx("facets.json")),
+        ("GET", "/api/stats/citations") => (200, fx("stats_citations.json")),
+        ("GET", "/api/stats/courts") => (200, fx("stats_courts.json")),
+        ("GET", "/api/law/search") => (200, fx("law_search.json")),
+        ("GET", "/api/law/documents/search") => (200, fx("law_whole.json")),
+        ("GET", "/api/law/filters") => (200, fx("law_filters.json")),
+        ("GET", "/api/law/article") => {
+            if q("date").as_deref() == Some("2020-12-31") {
+                (200, fx("law_article_htf.json"))
+            } else if q("law").as_deref() == Some("合同法") {
+                (200, fx("law_article_none.json"))
+            } else {
+                (200, fx("law_article.json"))
+            }
         }
-        ("GET", "/api/doc/2019/7082777/related") => (
-            200,
-            json!({"hits": [{"pkg": "2019", "rid": 7082778, "title": "关联二审", "reason": "同批案件", "similar_count": 3}]}),
-        ),
-        ("POST", "/api/search/similar") => (
-            200,
-            json!({"took_ms": 18.0, "cause": "民间借贷纠纷", "hits": [{"pkg": "2019", "rid": 7082777, "title": "类案一", "case_no": "（2019）闽0104刑初413号", "court": "仓山法院", "judge_date": "2019-06-18", "reason": "共引法条与争议焦点一致"}]}),
-        ),
-        ("GET", "/api/facets") => (
-            200,
-            json!({"took_ms": 9.1, "total": 1000, "facets": [{"dim": "f_year", "values": [{"id": 2020, "name": "2020", "count": 600}, {"id": 2019, "name": "2019", "count": 400}]}]}),
-        ),
-        ("GET", "/api/stats/citations") => (
-            200,
-            json!({"took_ms": 11.2, "total": 1000, "applied": [{"law_key": "民法典", "art": 577, "suf": 0, "count": 520}], "other": [{"law_key": "合同法", "art": 107, "suf": 0, "count": 120}]}),
-        ),
-        ("GET", "/api/stats/courts") => (
-            200,
-            json!({"took_ms": 8.0, "courts": [{"name": "北京市朝阳区人民法院", "count": 210}]}),
-        ),
-        ("GET", "/api/law/search") => (
-            200,
-            json!({"took_ms": 4.0, "total": 1, "hits": [{"score": 9.5, "article": {"law_key": "民法典", "title": "中华人民共和国民法典", "version_id": "flk:民法典:2020", "art": 577, "suf": 0, "label": "第五百七十七条", "effective": "2021-01-01", "status": "现行有效", "text": "当事人一方不履行合同义务或者履行合同义务不符合约定的，应当承担违约责任。"}}]}),
-        ),
-        ("GET", "/api/law/documents/search") => (
-            200,
-            json!({"took_ms": 5.0, "total": 1, "offset": 0, "limit": 10, "hits": [{"score": 8.0, "document": {"version_id": "flk:民法典:2020", "title": "中华人民共和国民法典", "effective": "2021-01-01", "status": "现行有效"}, "snippets": [], "snippets_truncated": false}]}),
-        ),
-        ("GET", "/api/law/filters") => (
-            200,
-            json!({"levels": [{"value": "法律", "count": 300}], "domains": [], "types": [], "regions": []}),
-        ),
-        ("GET", "/api/law/article") => (
-            200,
-            json!({"took_ms": 2.1, "reason": "选用 2011 版", "inferred_previous": false, "article": {"law_key": "刑法", "title": "中华人民共和国刑法", "version_id": "flk:刑法:2011", "art": 133, "suf": 1, "label": "第一百三十三条之一", "effective": "2011-05-01", "expires": "2015-11-01", "status": "已修改", "text": "在道路上驾驶机动车追逐竞驶，情节恶劣的，或者在道路上醉酒驾驶机动车的，处拘役，并处罚金。"}}),
-        ),
         ("GET", "/api/law/resolve") => {
-            if query.contains("%E5%90%88%E5%90%8C%E6%B3%95") {
-                (
-                    200,
-                    json!({
-                        "took_ms": 0.4,
-                        "law_key": "合同法",
-                        "query_date": "2026-12-10",
-                        "reason": "“合同法”目前无现行有效版本",
-                        "chosen": null,
-                        "candidates": [{"version_id": "flk:合同法:1999", "law_key": "合同法", "title": "中华人民共和国合同法", "status": "已废止", "effective": "1999-10-01", "expires": "2021-01-01", "n_articles": 428, "document_available": true}]
-                    }),
-                )
+            if q("law").as_deref() == Some("合同法") {
+                (200, fx("law_resolve_repealed.json"))
             } else {
-                (
-                    200,
-                    json!({
-                        "took_ms": 0.4,
-                        "law_key": "民法典",
-                        "query_date": "2026-12-10",
-                        "reason": "选用 flk:民法典:2020",
-                        "chosen": {"version_id": "flk:民法典:2020", "law_key": "民法典", "title": "中华人民共和国民法典", "status": "现行有效", "effective": "2021-01-01", "expires": null, "n_articles": 1260, "document_available": true},
-                        "candidates": [{"version_id": "flk:民法典:2020", "law_key": "民法典", "title": "中华人民共和国民法典", "status": "现行有效", "effective": "2021-01-01", "expires": null, "n_articles": 1260, "document_available": true}]
-                    }),
-                )
+                (200, fx("law_resolve_ok.json"))
             }
         }
-        ("GET", "/api/law/document") => (
-            200,
-            json!({
-                "took_ms": 3.0,
-                "document": {"version_id": "flk:民法典:2020", "title": "中华人民共和国民法典", "effective": "2021-01-01", "status": "现行有效"},
-                "text": "第一编 总则\n第一条 为了保护民事主体的合法权益。",
-                "toc": [{"depth": 1, "label": "第一编 总则", "block_id": "b1"}],
-                "blocks": [
-                    {"id": "b1", "kind": "heading", "text": "第一编 总则"},
-                    {"id": "b2", "kind": "article", "text": "第一条 为了保护民事主体的合法权益。"}
-                ]
-            }),
-        ),
-        ("GET", "/api/law/history") => (
-            200,
-            json!({
-                "took_ms": 3.2,
-                "law_key": "刑法",
-                "art": 133,
-                "suf": 1,
-                "lineage_id": "lin-133-1",
-                "note": "",
-                "slots": [
-                    {"version_id": "flk:刑法:2011", "law_key": "刑法", "title": "刑法", "effective": "2011-05-01", "expires": "2015-11-01", "status": "已修改", "art": 133, "suf": 1, "label": "第一百三十三条之一", "text": "在道路上驾驶机动车追逐竞驶，情节恶劣的，处拘役。"},
-                    {"version_id": "flk:刑法:2015", "law_key": "刑法", "title": "刑法", "effective": "2015-11-01", "expires": null, "status": "现行有效", "art": 133, "suf": 1, "label": "第一百三十三条之一", "text": "在道路上驾驶机动车追逐竞驶，情节恶劣的，处拘役。违反危险化学品安全管理规定运输危险化学品的，亦同。"}
-                ]
-            }),
-        ),
-        ("GET", "/api/law/cases") => (
-            200,
-            json!({"took_ms": 8.0, "artkey": "刑法#266", "applied": true, "role": "applied", "version_id": null, "scope": "number", "note": "", "unassigned": 0, "total": 100, "offset": 0, "limit": 10, "sort": "relevance", "counts": [], "hits": [{"pkg": "2019", "year": "2019", "rid": 7082777, "case_no": "（2019）闽0104刑初413号", "display_title": "诈骗罪判决书", "judge_date": "2019-06-18", "snippets": []}]}),
-        ),
-        ("GET", "/api/law/co-citations") => (
-            200,
-            json!({"network": {"article": {"law": "民法典", "art": 577, "suf": 0, "documents": 50000, "undated": 10}, "corpus_documents": 10000000, "hits": [{"article": {"law": "民法典", "art": 584, "suf": 0, "documents": 30000, "undated": 5}, "together": 12000, "lift": 80.5, "score": 9.9}]}}),
-        ),
-        ("GET", "/api/law/application-trends") => (
-            200,
-            json!({"network": {"years": [{"year": 2021, "documents": 1000000}, {"year": 2022, "documents": 1100000}], "series": [{"article": {"law": "民法典", "art": 577, "suf": 0, "documents": 50000, "undated": 12}, "counts": [20000, 30000]}, {"article": {"law": "民法典", "art": 584, "suf": 0, "documents": 30000, "undated": 4}, "counts": [12000, 18000]}, {"article": {"law": "合同法", "art": 107, "suf": 0, "documents": 90000, "undated": 20}, "counts": [8000, 2000]}]}}),
-        ),
+        // 民法典用真实正文（截取开头）；其他版本统一返回另一部法规的正文，只用于检查流程
+        ("GET", "/api/law/document") => {
+            if q("version_id").as_deref() == Some(MFD_VERSION) {
+                (200, fx("law_document.json"))
+            } else {
+                (200, fx("law_document_other.json"))
+            }
+        }
+        ("GET", "/api/law/history") => (200, fx("law_history.json")),
+        ("GET", "/api/law/cases") => (200, fx("law_cases.json")),
+        ("GET", "/api/law/co-citations") => (200, fx("law_cocite.json")),
+        ("GET", "/api/law/application-trends") => (200, fx("law_trends.json")),
         _ => (404, json!({"error": format!("mock 404: {method} {path}")})),
     }
 }
 
+/// 文字输出（`--plain`）：测试进程的标准输出可能是终端，固定为给程序读的格式
 fn run(base: &str, args: &[&str]) -> lith::error::Result<String> {
-    let mut full: Vec<String> = vec!["--api-base".into(), base.into()];
+    let mut full: Vec<String> = vec!["--api-base".into(), base.into(), "--plain".into()];
     full.extend(args.iter().map(|s| s.to_string()));
     lith::cli::run_args(&full)
+}
+
+fn section_text(doc: &Value, field: &str) -> String {
+    let sp = doc["section_spans"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["field"] == field)
+        .unwrap();
+    let (s, e) = (
+        sp["start"].as_u64().unwrap() as usize,
+        sp["end"].as_u64().unwrap() as usize,
+    );
+    doc["text"]
+        .as_str()
+        .unwrap()
+        .chars()
+        .skip(s)
+        .take(e - s)
+        .collect()
 }
 
 #[test]
 fn end_to_end_cli_flows_and_projection_and_exit_codes() {
     let srv = MockServer::start();
     let b = &srv.base_url;
+    let search = fx("search.json");
+    let doc = fx("doc.json");
 
-    // 1. 综合检索
+    // 1. 综合检索：三个小节，数字带千分位，没有装饰符号
     let out = run(b, &["search", "砍头息"]).unwrap();
-    assert!(out.contains("相关法条（共 1 条）"));
-    assert!(out.contains("权威案例（共 12 篇）"));
-    assert!(out.contains("裁判文书（共 18605 篇）"));
+    let docs_total = lith::view::fmt_n(search["total"].as_u64().unwrap());
+    assert!(out.contains("## 法条（共 3 条）"), "{out}");
+    assert!(out.contains("## 权威案例（共 10 篇）"), "{out}");
+    assert!(
+        out.contains(&format!("## 裁判文书（共 {docs_total} 篇）")),
+        "{out}"
+    );
+    assert!(!out.contains("=="), "{out}");
 
     // 2. 文书检索：列表简写 --json=pkg,rid,case_no 保留 {"total", "hits"}，且不吞位置参数
-    let out = run(b, &["doc", "search", "--json=pkg,rid,case_no,web_url", "本院认为:砍头息"]).unwrap();
+    let out = run(
+        b,
+        &[
+            "doc",
+            "search",
+            "--json=pkg,rid,case_no,web_url",
+            "本院认为:砍头息",
+        ],
+    )
+    .unwrap();
     let v: Value = serde_json::from_str(&out).unwrap();
-    assert_eq!(v["total"], 18605);
-    assert_eq!(v["hits"].as_array().unwrap().len(), 2);
-    assert_eq!(v["hits"][0]["pkg"], "2019");
-    assert_eq!(v["hits"][0]["rid"], 7082777);
-    assert!(v["hits"][0]["web_url"].as_str().unwrap().ends_with("/doc/2019/7082777"));
+    assert_eq!(v["total"], search["total"]);
+    assert_eq!(v["hits"].as_array().unwrap().len(), 3);
+    assert_eq!(v["hits"][0]["pkg"], "2024");
+    assert_eq!(v["hits"][0]["rid"], 2360314);
+    assert!(
+        v["hits"][0]["web_url"]
+            .as_str()
+            .unwrap()
+            .ends_with("/doc/2024/2360314")
+    );
     assert!(v["hits"][0].get("court").is_none());
 
+    // 文字输出：编号、可直接打开的编号、合并后的摘要
+    let text = run(b, &["doc", "search", "本院认为:砍头息"]).unwrap();
+    assert!(
+        text.starts_with(&format!("# 共 {docs_total} 篇文书")),
+        "{text}"
+    );
+    assert!(
+        text.contains("1. 金某与方某民间借贷纠纷二审民事判决书"),
+        "{text}"
+    );
+    assert!(
+        text.contains("   2024/2360314 · （2024）京03民终716号"),
+        "{text}"
+    );
+
     // 3. --jsonl 与 --raw
-    let jsonl = run(b, &["doc", "search", "砍头息", "--fields", "pkg,case_no", "--jsonl"]).unwrap();
-    assert_eq!(jsonl.lines().count(), 2);
-    let raw = run(b, &["doc", "search", "砍头息", "--fields", "case_no", "--raw"]).unwrap();
-    assert_eq!(raw, "（2019）闽0104刑初413号\n（2020）京01民终12号");
+    let jsonl = run(
+        b,
+        &[
+            "doc",
+            "search",
+            "砍头息",
+            "--fields",
+            "pkg,case_no",
+            "--jsonl",
+        ],
+    )
+    .unwrap();
+    assert_eq!(jsonl.lines().count(), 3);
+    let raw = run(
+        b,
+        &["doc", "search", "砍头息", "--fields", "case_no", "--raw"],
+    )
+    .unwrap();
+    let expect: Vec<&str> = search["hits"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|h| h["case_no"].as_str().unwrap())
+        .collect();
+    assert_eq!(raw, expect.join("\n"));
 
     // 4. --list-fields 不发请求（连无效端口也能成功）
     let fields_help = run("http://127.0.0.1:1", &["doc", "search", "--list-fields"]).unwrap();
@@ -404,98 +312,301 @@ fn end_to_end_cli_flows_and_projection_and_exit_codes() {
     assert_eq!(err.exit_code(), 2);
     assert!(err.to_string().contains("case_no"));
 
-    // 6. 权威案例 --type 与 --strict
-    let case_out = run(b, &["doc", "search", "醉酒驾驶", "--type", "指导性案例", "--counts"]).unwrap();
-    assert!(case_out.contains("指导性案例:5"));
-    let strict_err = run(b, &["doc", "search", "本院认为:砍头息", "--type", "指导性案例", "--strict"]).unwrap_err();
+    // 6. 权威案例 --type 与 --strict；计数为 0 的类别不列出
+    let case_out = run(
+        b,
+        &["doc", "search", "砍头息", "--type", "权威案例", "--counts"],
+    )
+    .unwrap();
+    assert!(case_out.contains("典型案例 5"), "{case_out}");
+    assert!(!case_out.contains("公报案例 0"), "{case_out}");
+    let strict_err = run(
+        b,
+        &[
+            "doc",
+            "search",
+            "本院认为:砍头息",
+            "--type",
+            "指导性案例",
+            "--strict",
+        ],
+    )
+    .unwrap_err();
     assert_eq!(strict_err.exit_code(), 2);
 
-    // 7. doc show：Unicode 码点切片（含 𠀀） + --fields selected_text --raw
-    let raw_reason = run(b, &["doc", "show", "2019/7082777", "--sec", "本院认为", "--fields", "selected_text", "--raw"]).unwrap();
-    assert_eq!(raw_reason, "本院认为：构成𠀀砍头息。");
+    // 7. doc show：默认（给程序读）只给本院认为和主文——0.1.0 因段名写错漏掉了主文
+    let brief = run(b, &["doc", "show", "2024/2453205"]).unwrap();
+    assert!(brief.contains("## 本院认为"), "{brief}");
+    assert!(brief.contains("## 主文"), "{brief}");
+    let holding = section_text(&doc, "s_judg");
+    assert!(brief.contains(holding.trim()), "{brief}");
+    assert!(brief.contains("## 引用法条"), "{brief}");
+    assert!(
+        brief.contains("全文：`lith doc show 2024/2453205 --full`"),
+        "{brief}"
+    );
+
+    // 旧的英文段名仍然可用
+    let raw_reason = run(
+        b,
+        &[
+            "doc",
+            "show",
+            "2024/2453205",
+            "--sec",
+            "本院认为",
+            "--fields",
+            "selected_text",
+            "--raw",
+        ],
+    )
+    .unwrap();
+    assert_eq!(raw_reason, section_text(&doc, "s_reason"));
+    let raw_judg = run(
+        b,
+        &[
+            "doc",
+            "show",
+            "2024/2453205",
+            "--sec",
+            "s_holding",
+            "--fields",
+            "selected_text",
+            "--raw",
+        ],
+    )
+    .unwrap();
+    assert_eq!(raw_judg, holding);
 
     // 点路径穿透 cites 数组
-    let cites_proj = run(b, &["doc", "show", "2019/7082777", "--fields", "case_no,cites.law_key,cites.art"]).unwrap();
+    let cites_proj = run(
+        b,
+        &[
+            "doc",
+            "show",
+            "2024/2453205",
+            "--fields",
+            "case_no,cites.law_key,cites.art",
+        ],
+    )
+    .unwrap();
     let cv: Value = serde_json::from_str(&cites_proj).unwrap();
-    assert_eq!(cv["cites"][0], json!({"law_key": "刑法", "art": 264}));
+    assert_eq!(cv["cites"][0], json!({"law_key": "民事诉讼法", "art": 211}));
 
-    // 案号多命中返回退出码 5（Ambiguous），绝不盲选
+    // 案号对应多篇文书返回退出码 5，并列出编号
     let amb = run(b, &["doc", "show", "multi"]).unwrap_err();
     assert_eq!(amb.exit_code(), 5);
-    assert!(amb.to_string().contains("2019/1"));
-    assert!(amb.to_string().contains("2019/2"));
+    assert!(amb.to_string().contains("2024/1"), "{amb}");
+    assert!(amb.to_string().contains("2024/2"), "{amb}");
 
     // 权威案例打开 + 网页 URL 粘贴直开
-    let case_detail = run(b, &["doc", "show", &format!("{b}/doc/case/guiding_spc:1")]).unwrap();
-    assert!(case_detail.contains("卖方通过其他中介成交不构成跳单违约"));
+    let case_detail = run(
+        b,
+        &["doc", "show", &format!("{b}/doc/case/2024-08-2-103-008")],
+    )
+    .unwrap();
+    assert!(
+        case_detail.starts_with("# 张某诉某物流公司等借款合同纠纷案（参考案例）"),
+        "{case_detail}"
+    );
+    assert!(case_detail.contains("## 裁判要旨"), "{case_detail}");
+    assert!(case_detail.contains("2015/549012"), "{case_detail}");
 
-    // 预算截断 + 续读提示
-    let trunc = run(b, &["doc", "show", "2019/7082777", "--full", "--plain", "--max-chars", "40"]).unwrap();
-    assert!(trunc.contains("已按预算截断"));
+    // 字数上限 + 接着读的提示
+    let trunc = run(
+        b,
+        &[
+            "doc",
+            "show",
+            "2024/2453205",
+            "--full",
+            "--max-chars",
+            "200",
+        ],
+    )
+    .unwrap();
+    assert!(trunc.contains("（输出较长，只显示了前"), "{trunc}");
 
     // 8. doc related / similar / stats
-    assert!(run(b, &["doc", "related", "2019/7082777"]).unwrap().contains("同批案件"));
-    assert!(run(b, &["doc", "similar", "--text", "原告借款给被告并预先扣除利息"]).unwrap().contains("类案一"));
-    assert!(run(b, &["doc", "stats", "砍头息", "--by", "year"]).unwrap().contains("2020"));
-    assert!(run(b, &["doc", "stats", "砍头息", "--by", "cites"]).unwrap().contains("民法典第577条"));
-    assert!(run(b, &["doc", "stats", "砍头息", "--by", "courts"]).unwrap().contains("北京市朝阳区人民法院"));
+    assert!(
+        run(b, &["doc", "related", "2024/2453205"])
+            .unwrap()
+            .contains("2025/2260848")
+    );
+    assert!(
+        run(
+            b,
+            &["doc", "similar", "--text", "原告借款给被告并预先扣除利息"]
+        )
+        .unwrap()
+        .contains("苏某与李某民间借贷纠纷一审民事判决书")
+    );
+    let years = run(b, &["doc", "stats", "砍头息", "--by", "year"]).unwrap();
+    assert!(years.contains("## 裁判年份"), "{years}");
+    assert!(
+        years.find("\n2015 ").unwrap() < years.find("\n2020 ").unwrap(),
+        "年份应按时间顺序：{years}"
+    );
+    assert!(years.contains("2020 2,834（24.5%）"), "{years}");
+    let cites = run(b, &["doc", "stats", "砍头息", "--by", "cites"]).unwrap();
+    assert!(
+        cites.contains("最高人民法院关于适用中华人民共和国民事诉讼法的解释第395条 113"),
+        "{cites}"
+    );
+    assert!(
+        run(b, &["doc", "stats", "砍头息", "--by", "courts"])
+            .unwrap()
+            .contains("福建省高级人民法院 39")
+    );
     // courts 响应没有 total，简写投影不应强塞 total
     let courts_json = run(b, &["doc", "stats", "--by", "courts", "--json=name,count"]).unwrap();
     let cv2: Value = serde_json::from_str(&courts_json).unwrap();
     assert!(cv2.get("total").is_none());
-    assert_eq!(cv2["courts"][0]["name"], "北京市朝阳区人民法院");
+    assert_eq!(cv2["courts"][0]["name"], "福建省高级人民法院");
 
-    // 9. law show（单条 + 整部 + 废止法规歧义码 5）
-    assert!(run(b, &["law", "show", "刑法", "133之1", "--at", "2012-01-01"]).unwrap().contains("刑法第133条之一"));
-    assert!(run(b, &["law", "show", "民法典", "--toc"]).unwrap().contains("第一编 总则"));
-    let blk = run(b, &["law", "show", "民法典", "--blocks", "b2", "--fields", "selected_text", "--raw"]).unwrap();
-    assert_eq!(blk, "第一条 为了保护民事主体的合法权益。");
-    let rep_err = run(b, &["law", "show", "合同法"]).unwrap_err();
-    assert_eq!(rep_err.exit_code(), 5);
+    // 9. law show：单条、整部、目录、按编号取块
+    let art = run(b, &["law", "show", "刑法", "133之1", "--at", "2012-01-01"]).unwrap();
+    assert!(
+        art.starts_with("# 中华人民共和国刑法 第一百三十三条之一（已修改）"),
+        "{art}"
+    );
+    let toc = run(b, &["law", "show", "民法典", "--toc"]).unwrap();
+    assert!(toc.contains("第一编 总 则"), "{toc}");
+    let ldoc = fx("law_document.json");
+    let blk = ldoc["blocks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["kind"] == "para")
+        .unwrap();
+    let blk_out = run(
+        b,
+        &[
+            "law",
+            "show",
+            "民法典",
+            "--blocks",
+            blk["id"].as_str().unwrap(),
+            "--fields",
+            "selected_text",
+            "--raw",
+        ],
+    )
+    .unwrap();
+    assert_eq!(blk_out, blk["text"].as_str().unwrap());
+    let whole = run(b, &["law", "show", "民法典"]).unwrap();
+    assert!(whole.contains("## 第一编 总 则"), "{whole}");
+    assert!(
+        whole.contains("第一条　为了保护民事主体的合法权益"),
+        "{whole}"
+    );
 
-    // 10. law history --diff / docs / related / stats (1条 vs 3条智能归属)
+    // 已废止的法规：不给日期时取废止前最后施行的版本，并说明
+    let htf = run(b, &["law", "show", "合同法", "52"]).unwrap();
+    assert!(htf.contains("第五十二条"), "{htf}");
+    assert!(htf.contains("已于 2021-01-01 废止"), "{htf}");
+    let htf_whole = run(b, &["law", "show", "合同法"]).unwrap();
+    assert!(htf_whole.contains("已于 2021-01-01 废止"), "{htf_whole}");
+
+    // 10. law history --diff / docs / related / stats
     let diff_out = run(b, &["law", "history", "刑法", "133之1", "--diff"]).unwrap();
-    assert!(diff_out.contains("+ 违反危险化学品安全管理规定"));
-    assert!(run(b, &["law", "docs", "刑法", "266", "--role", "applied"]).unwrap().contains("诈骗罪判决书"));
-    assert!(run(b, &["law", "related", "民法典", "577"]).unwrap().contains("民法典第584条"));
+    assert!(
+        diff_out
+            .lines()
+            .any(|l| l.starts_with("+ ") && l.contains("危险化学品")),
+        "{diff_out}"
+    );
+    let hist = run(b, &["law", "history", "刑法", "133之1"]).unwrap();
+    assert!(hist.contains("这一时期的版本中没有这一条"), "{hist}");
+    assert!(hist.contains("施行至 2011-05-01 · 11 个版本）"), "{hist}");
+    assert!(hist.contains("现行有效 · 4 个版本文字相同"), "{hist}");
+    let ldocs = run(b, &["law", "docs", "民法典", "670"]).unwrap();
+    assert!(ldocs.contains("无法确定所引版本"), "{ldocs}");
+    assert!(
+        ldocs.contains("杨某2、郑某某、某公司民间借贷纠纷二审民事案"),
+        "{ldocs}"
+    );
+    let rel = run(b, &["law", "related", "民法典", "670"]).unwrap();
+    assert!(rel.contains("民法典第669条"), "{rel}");
+    assert!(rel.contains("提升度"), "{rel}");
 
     let single_stat = run(b, &["law", "stats", "民法典", "577", "--json"]).unwrap();
-    assert_eq!(serde_json::from_str::<Value>(&single_stat).unwrap()["source"], "facets");
-    let trend_stat = run(b, &["law", "stats", "民法典", "577", "584", "合同法", "107", "--json"]).unwrap();
+    assert_eq!(
+        serde_json::from_str::<Value>(&single_stat).unwrap()["source"],
+        "facets"
+    );
+    let trend_stat = run(
+        b,
+        &["law", "stats", "民法典", "577", "合同法", "107", "--json"],
+    )
+    .unwrap();
     let tv: Value = serde_json::from_str(&trend_stat).unwrap();
     assert_eq!(tv["source"], "citation_network");
-    assert_eq!(tv["series"].as_array().unwrap().len(), 3);
+    assert_eq!(
+        tv["series"].as_array().unwrap().len(),
+        fx("law_trends.json")["network"]["series"]
+            .as_array()
+            .unwrap()
+            .len()
+    );
+    let trend_text = run(b, &["law", "stats", "民法典", "577", "合同法", "107"]).unwrap();
+    assert!(trend_text.contains("| 年份 |"), "{trend_text}");
 
-    // 11. 退出码 3 / 4 / 6 / 7
-    assert_eq!(run(b, &["api", "GET", "/test/unauth"]).unwrap_err().exit_code(), 3);
-    assert_eq!(run(b, &["api", "GET", "/test/notfound"]).unwrap_err().exit_code(), 4);
-    assert_eq!(run(b, &["api", "GET", "/test/ratelimit"]).unwrap_err().exit_code(), 6);
-    assert_eq!(run("http://127.0.0.1:1", &["api", "GET", "/health"]).unwrap_err().exit_code(), 7);
+    // 11. 退出码 3 / 4 / 6 / 7；401 用客户端自己的说明
+    let unauth = run(b, &["api", "GET", "/test/unauth"]).unwrap_err();
+    assert_eq!(unauth.exit_code(), 3);
+    assert!(unauth.to_string().contains("lith auth login"), "{unauth}");
+    assert!(!unauth.to_string().contains("刷新页面"), "{unauth}");
+    assert_eq!(
+        run(b, &["api", "GET", "/test/notfound"])
+            .unwrap_err()
+            .exit_code(),
+        4
+    );
+    assert_eq!(
+        run(b, &["api", "GET", "/test/ratelimit"])
+            .unwrap_err()
+            .exit_code(),
+        6
+    );
+    assert_eq!(
+        run("http://127.0.0.1:1", &["api", "GET", "/health"])
+            .unwrap_err()
+            .exit_code(),
+        7
+    );
 }
 
 #[test]
 fn binary_auth_code_login_permissions_and_exit_codes() {
     let srv = MockServer::start();
+    let other = MockServer::start();
     let cfg_dir = std::env::temp_dir().join(format!("lith-e2e-cfg-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&cfg_dir);
     let bin = env!("CARGO_BIN_EXE_lith");
 
-    let run_bin = |args: &[&str]| {
+    let run_bin = |base: &str, args: &[&str]| {
         std::process::Command::new(bin)
             .env("LITH_CONFIG_DIR", &cfg_dir)
-            .env("LITH_API_BASE", &srv.base_url)
+            .env("LITH_API_BASE", base)
             .env_remove("LITH_TOKEN")
             .args(args)
             .output()
             .unwrap()
     };
+    let b = srv.base_url.as_str();
+
+    // 未登录：401 的说明由客户端生成
+    let anon = run_bin(b, &["auth", "status"]);
+    assert_eq!(anon.status.code(), Some(3));
+    assert!(String::from_utf8_lossy(&anon.stderr).contains("需要登录"));
 
     // 错误访问码返回退出码 3
-    let bad = run_bin(&["auth", "login", "--code", "BAD-00000"]);
+    let bad = run_bin(b, &["auth", "login", "--code", "BAD-00000"]);
     assert_eq!(bad.status.code(), Some(3));
 
     // 正确访问码登录成功并写入 0600 凭证
-    let ok = run_bin(&["auth", "login", "--code", "GOOD-12345", "--json"]);
+    let ok = run_bin(b, &["auth", "login", "--code", "GOOD-12345", "--json"]);
     assert_eq!(ok.status.code(), Some(0));
     let v: Value = serde_json::from_slice(&ok.stdout).unwrap();
     assert_eq!(v["logged_in"], true);
@@ -510,18 +621,26 @@ fn binary_auth_code_login_permissions_and_exit_codes() {
     }
 
     // auth status
-    let st = run_bin(&["auth", "status", "--json=authenticated,mode"]);
+    let st = run_bin(b, &["auth", "status", "--json=authenticated,mode"]);
     assert_eq!(st.status.code(), Some(0));
     let sv: Value = serde_json::from_slice(&st.stdout).unwrap();
     assert_eq!(sv["authenticated"], true);
     assert_eq!(sv["mode"], "token");
+    let st_text = String::from_utf8_lossy(&run_bin(b, &["auth", "status"]).stdout).to_string();
+    assert!(st_text.contains("身份：已登录"), "{st_text}");
+    assert!(st_text.contains("裁判文书 101,994,272 篇"), "{st_text}");
+    assert!(st_text.contains("权威案例 29,038 篇"), "{st_text}");
+
+    // 保存的令牌只发给签发它的服务
+    let elsewhere = run_bin(&other.base_url, &["auth", "status"]);
+    assert_eq!(elsewhere.status.code(), Some(3));
 
     // 退出码 5（歧义）
-    let amb = run_bin(&["doc", "show", "multi"]);
+    let amb = run_bin(b, &["doc", "show", "multi"]);
     assert_eq!(amb.status.code(), Some(5));
 
     // auth logout 清除凭证
-    let lo = run_bin(&["auth", "logout"]);
+    let lo = run_bin(b, &["auth", "logout"]);
     assert_eq!(lo.status.code(), Some(0));
     assert!(!cred_file.exists());
 

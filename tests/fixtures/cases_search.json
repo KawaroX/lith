@@ -1,0 +1,132 @@
+{
+ "total": 10,
+ "took_ms": 12.873805,
+ "collections": [
+  "bjinternet",
+  "csrc_penalty",
+  "gazette",
+  "guiding_spc",
+  "guiding_spp",
+  "ipc_spc",
+  "rmfyalk",
+  "spp_docs",
+  "sse_discipline",
+  "typical",
+  "typical_court2",
+  "typical_prov",
+  "typical_spp"
+ ],
+ "categories": [
+  "公报案例",
+  "典型案例",
+  "典型案例合辑",
+  "参考案例",
+  "发布会材料",
+  "处罚与纪律处分决定",
+  "指导性案例",
+  "案例评析",
+  "检察文书",
+  "法院新闻稿",
+  "片段",
+  "裁判文书",
+  "非案例资料"
+ ],
+ "category_counts": {
+  "公报案例": 0,
+  "典型案例": 5,
+  "典型案例合辑": 0,
+  "参考案例": 4,
+  "发布会材料": 1,
+  "处罚与纪律处分决定": 0,
+  "指导性案例": 1,
+  "案例评析": 0,
+  "检察文书": 0,
+  "法院新闻稿": 0,
+  "片段": 1,
+  "裁判文书": 0,
+  "非案例资料": 0
+ },
+ "hits": [
+  {
+   "summary": {
+    "case_id": "典型320231-4",
+    "title": "华融国际信托有限责任公司与山西梅园华盛能源开发有限公司等金融借款合同纠纷案",
+    "collection": "typical",
+    "source": "typical",
+    "kind": "official_case",
+    "missing_body": false,
+    "judge_date": null,
+    "published": "2021-09-03",
+    "case_numbers": [
+     "（2016）京民初77号",
+     "（2019）最高法民终1081号"
+    ],
+    "court": "北京市高级人民法院",
+    "cause": null,
+    "keywords": [],
+    "aliases": [],
+    "also_in": [],
+    "category": "典型案例",
+    "notice": null
+   },
+   "preview": "…%），未及时偿还全部借款的，还应另行支付已发放贷款本金20%的违约金。加上作为“砍头息”收取的财务顾问费用3405万元约为贷款总额的8.3%，贷款人华融信托同时主张的利息、复利、罚息、违约金和其他费用过高，显著背离实际损失，应当依法予以调减。 【典型意义】坚持以人民为中心的发展思想，就是要在高质量发展中促进共同富裕，正…",
+   "judgments": []
+  },
+  {
+   "summary": {
+    "case_id": "2024-08-2-103-008",
+    "title": "张某诉某物流公司等借款合同纠纷案",
+    "collection": "rmfyalk",
+    "source": "人民法院案例库",
+    "kind": "official_case",
+    "missing_body": false,
+    "judge_date": "2015-02-13",
+    "published": "2024-02-24",
+    "case_numbers": [
+     "（2014）长民二（商）初字第2459号"
+    ],
+    "court": "上海市长宁区人民法院",
+    "cause": "借款合同纠纷",
+    "keywords": [],
+    "aliases": [],
+    "also_in": [],
+    "category": "参考案例",
+    "notice": null
+   },
+   "preview": "…物流公司等借款合同纠纷案 ——借款人在放款前（或当日）支付的利息是否应当认定为“砍头息” 【关键词】 民事 借款合同 先行支付利息 砍头息 【基本案情】 原告张某诉称：2014年3月11日，原告与被告某物流公司签订《抵押借款合同》。该合同约定，被告将位于上海市浦东新区浦明路258弄6号XXXX室、258弄地下车库地下一…",
+   "judgments": [
+    {
+     "pkg": "2015",
+     "rid": 549012,
+     "case_no": "（2014）长民二（商）初字第2459号",
+     "title": "张某与某物流公司、王某借款合同纠纷一审民事判决书",
+     "court": "上海市长宁区人民法院",
+     "judge_date": "2015-02-13",
+     "basis": "案号一致、裁判日期 2015-02-13 一致（案例库字段）、法院一致、审理程序 一审"
+    }
+   ]
+  },
+  {
+   "summary": {
+    "case_id": "typical_prov:gd_1671334_c5",
+    "title": "依法严惩“套路贷”中的虚假诉讼手段行为",
+    "collection": "typical_prov",
+    "source": "广东省高级人民法院-案例荟萃",
+    "kind": "official_case",
+    "missing_body": false,
+    "judge_date": "2023-12-15",
+    "published": "2023-12-15",
+    "case_numbers": [],
+    "court": "东莞市第二人民法院",
+    "cause": "广东法院依法严惩“套路贷” 犯罪",
+    "keywords": [],
+    "aliases": [],
+    "also_in": [],
+    "category": "典型案例",
+    "notice": null
+   },
+   "preview": "…、基本案情 祁某锋等人以“无抵押贷款”为诱饵，吸引被害人签订空白借条，再以收取“砍头息”“手续费”等费用、以息转本等方式恶意垒高债务，通过非法限制他人人身自由、堵门阻工、拉闸限电、滋扰家属以及虚假诉讼等方式追讨债务，严重破坏当地经济、社会秩序，损害司法公信力。 二、裁判结果 东莞市第二人民法院一审判决祁某锋犯诈骗罪、敲…",
+   "judgments": []
+  }
+ ]
+}

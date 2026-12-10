@@ -1,8 +1,11 @@
 use crate::client::Client;
+use crate::cmd::law::law_article_hit;
 use crate::error::{LithError, Result};
-use crate::parse::{COMBINED_CASE_CATEGORIES, clean_case_query, format_article_cn};
+use crate::parse::{COMBINED_CASE_CATEGORIES, clean_case_query};
 use crate::project::{FieldSpec, OutputOptions};
-use crate::render::{emit, format_snippets_inline, opt_str, str_or};
+use crate::render::{case_hit, doc_hit, emit, plain_terms, shell_quote, str_or};
+use crate::term::{Rich, Style};
+use crate::view::{Block, View, fmt_n};
 use serde_json::{Value, json};
 
 pub const SEARCH_SPEC: FieldSpec = FieldSpec {
@@ -25,7 +28,9 @@ pub fn run_combined_search(
     }
     let q = query.trim();
     if q.is_empty() {
-        return Err(LithError::Usage("请输入检索式，例如：`lith search 砍头息`".into()));
+        return Err(LithError::Usage(
+            "请输入检索式，例如：`lith search 砍头息`".into(),
+        ));
     }
     let lim = limit.clamp(1, 20);
     let mut warnings = Vec::new();
@@ -116,114 +121,82 @@ pub fn run_combined_search(
         "warnings": warnings,
     });
 
+    let terms = plain_terms(&case_q);
     emit(
         &combined,
         &SEARCH_SPEC,
         opts,
-        |v, _| render_combined_text(v),
+        |v| render_combined(v, &terms),
         None,
     )
 }
 
-fn render_combined_text(v: &Value) -> String {
-    let mut lines = Vec::new();
+fn render_combined(v: &Value, terms: &[String]) -> View {
+    let mut view = View::new();
     let q = str_or(v, "query", "");
-    lines.push(format!("综合检索：{q}"));
-    if let Some(warns) = v.get("warnings").and_then(|x| x.as_array()) {
-        for w in warns {
-            if let Some(s) = w.as_str() {
-                lines.push(format!("提示：{s}"));
-            }
+    let total = |k: &str| v[k]["total"].as_u64().unwrap_or(0);
+    view.title(format!("综合检索：{q}"), None);
+    view.meta([
+        format!("法条 {} 条", fmt_n(total("laws"))),
+        format!("权威案例 {} 篇", fmt_n(total("cases"))),
+        format!("裁判文书 {} 篇", fmt_n(total("docs"))),
+    ]);
+    for w in v["warnings"].as_array().map(Vec::as_slice).unwrap_or(&[]) {
+        if let Some(s) = w.as_str() {
+            view.note(Rich::styled(format!("提示：{s}"), Style::Warn));
         }
     }
+    let hits = |k: &str| v[k]["hits"].as_array().cloned().unwrap_or_default();
 
-    // 1. 法规
-    let law_total = v["laws"]["total"].as_u64().unwrap_or(0);
-    lines.push(format!("\n== 相关法条（共 {law_total} 条） =="));
-    if let Some(hits) = v["laws"]["hits"].as_array() {
-        if hits.is_empty() {
-            lines.push("  （无命中）".into());
-        } else {
-            for (i, h) in hits.iter().enumerate() {
-                let a = &h["article"];
-                let law_key = str_or(a, "law_key", "");
-                let art = a.get("art").and_then(|x| x.as_u64()).unwrap_or(0) as u32;
-                let suf = a.get("suf").and_then(|x| x.as_u64()).unwrap_or(0) as u32;
-                let title = format_article_cn(law_key, art, suf);
-                let eff = opt_str(a, "effective").unwrap_or("—");
-                let text = str_or(a, "text", "").replace('\n', " ");
-                let preview: String = text.chars().take(110).collect();
-                lines.push(format!("  {}. {}（施行 {}）", i + 1, title, eff));
-                if !preview.is_empty() {
-                    lines.push(format!("     {preview}"));
-                }
-            }
-        }
+    view.heading("法条", Some(format!("共 {} 条", fmt_n(total("laws")))));
+    let laws = hits("laws");
+    if laws.is_empty() {
+        view.note(Rich::styled("没有命中。", Style::Dim));
+    } else {
+        view.push(Block::Hits(
+            laws.iter()
+                .enumerate()
+                .map(|(i, h)| law_article_hit(&h["article"], i + 1, terms))
+                .collect(),
+        ));
     }
 
-    // 2. 权威案例
-    let case_total = v["cases"]["total"].as_u64().unwrap_or(0);
-    lines.push(format!("\n== 权威案例（共 {case_total} 篇） =="));
-    if let Some(hits) = v["cases"]["hits"].as_array() {
-        if hits.is_empty() {
-            lines.push("  （无命中）".into());
-        } else {
-            for (i, h) in hits.iter().enumerate() {
-                let s = &h["summary"];
-                let cid = str_or(s, "case_id", "");
-                let cat = opt_str(s, "category").unwrap_or("案例");
-                let title = str_or(s, "title", "（无标题）");
-                let date = opt_str(s, "published").or_else(|| opt_str(s, "judge_date")).unwrap_or("—");
-                let url = str_or(h, "web_url", "");
-                lines.push(format!("  {}. [{}] {}（{}）  case/{}", i + 1, cat, title, date, cid));
-                let preview = str_or(h, "preview", "").replace('\n', " ");
-                if !preview.is_empty() {
-                    let cut: String = preview.chars().take(100).collect();
-                    lines.push(format!("     {cut}"));
-                }
-                if !url.is_empty() {
-                    lines.push(format!("     链接：{url}"));
-                }
-            }
-        }
+    view.heading("权威案例", Some(format!("共 {} 篇", fmt_n(total("cases")))));
+    let cases = hits("cases");
+    if cases.is_empty() {
+        view.note(Rich::styled("没有命中。", Style::Dim));
+    } else {
+        view.push(Block::Hits(
+            cases
+                .iter()
+                .enumerate()
+                .map(|(i, h)| case_hit(h, i + 1, terms))
+                .collect(),
+        ));
     }
 
-    // 3. 裁判文书
-    let doc_total = v["docs"]["total"].as_u64().unwrap_or(0);
-    lines.push(format!("\n== 裁判文书（共 {doc_total} 篇） =="));
-    if let Some(hits) = v["docs"]["hits"].as_array() {
-        if hits.is_empty() {
-            lines.push("  （无命中）".into());
-        } else {
-            for (i, h) in hits.iter().enumerate() {
-                let pkg = str_or(h, "pkg", "");
-                let rid = h.get("rid").and_then(|x| x.as_u64()).unwrap_or(0);
-                let title = opt_str(h, "display_title")
-                    .or_else(|| opt_str(h, "title"))
-                    .unwrap_or("（无标题）");
-                let case_no = opt_str(h, "case_no").unwrap_or("—");
-                let court = opt_str(h, "court").unwrap_or("—");
-                let date = opt_str(h, "judge_date").unwrap_or("—");
-                let url = str_or(h, "web_url", "");
-                lines.push(format!(
-                    "  {}. {} | {} | {} | {}  [{pkg}/{rid}]",
-                    i + 1,
-                    title,
-                    case_no,
-                    court,
-                    date
-                ));
-                let snip = format_snippets_inline(h);
-                if !snip.is_empty() {
-                    lines.push(format!("     {snip}"));
-                }
-                if !url.is_empty() {
-                    lines.push(format!("     链接：{url}"));
-                }
-            }
-        }
+    view.heading("裁判文书", Some(format!("共 {} 篇", fmt_n(total("docs")))));
+    let docs = hits("docs");
+    if docs.is_empty() {
+        view.note(Rich::styled("没有命中。", Style::Dim));
+    } else {
+        view.push(Block::Hits(
+            docs.iter()
+                .enumerate()
+                .map(|(i, h)| doc_hit(h, i + 1))
+                .collect(),
+        ));
     }
 
-    lines.push("\n进一步检索：`lith doc search <检索式>` / `lith law search <检索式>` / `lith doc stats <检索式>`".into());
-    lines.join("\n")
+    let qq = shell_quote(q);
+    view.next(vec![
+        ("更多裁判文书".into(), format!("lith doc search {qq}")),
+        ("更多法条".into(), format!("lith law search {qq}")),
+        (
+            "更多权威案例".into(),
+            format!("lith doc search {qq} --type 权威案例"),
+        ),
+        ("分布统计".into(), format!("lith doc stats {qq}")),
+    ]);
+    view
 }

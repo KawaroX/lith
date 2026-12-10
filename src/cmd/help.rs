@@ -18,37 +18,49 @@ pub const OVERVIEW_HELP: &str = r#"lith — 刻律 Lithica 命令行工具（中
 
   lith doc  search  <检索式> [选项]           文书检索（加 --type 切到权威案例库）
             show    <文书>   [选项]           打开文书（案号 / pkg/rid / case/<id> / 32位doc_id / 网页URL）
-            related <文书>   [选项]           相关文书（同批、共引法条、上诉关联）
-            similar (--text|--file|-) [选项]  长文本或上传文件类案检索
-            stats   [<检索式>] [选项]         亿级毫秒分面分布、高频法条榜、高频法院榜
+            related <文书>   [选项]           相关文书（同案的原审、再审等）
+            similar (--text|--file|-) [选项]  按一段案情或上传的文件找类案
+            stats   [<检索式>] [选项]         命中文书的分布、高频法条、高频法院
 
   lith law  search  <检索式> [选项]           条文检索（--whole 切到整部法规；--list-filters 查筛选项）
             show    <法规> [条号] [选项]      给条号读条文；不给条号读整部法规（--toc / --blocks / --full）
+                                              法规已废止时给出废止前最后施行的版本
             history <法规> <条号> [选项]      条文历次修订沿革（--diff 逐版对比）
             docs    <法规> <条号> [选项]      法条反查引用文书（--role applied|other，--lineage 跨版本）
-            related <法规> <条号> [选项]      法条共引网络（常一起被适用的条文与提升度）
+            related <法规> <条号> [选项]      常与这一条一起引用的法条
             stats   <条文>... [选项]          1条：适用文书分布；2–3条：逐年适用趋势对比
 
-  lith auth login | logout | status           认证管理（北航/北师大校园网免登录；校外 OAuth / 访问码）
+  lith auth login | logout | status           登录管理（北航、北师大校园网内不需要登录）
   lith help syntax | agent                    检索语法速查与 Agent 调用规范
   lith api  <GET|POST> <路径> [选项]          直通服务端接口
 
-全局输出选项（任意子命令可用）：
-  --json                  完整结构化 JSON 输出
-  --json=<f1,f2,...>      按字段投影 JSON（必须用等号，不吞位置参数）
-  --fields <f1,f2,...>    按字段投影 JSON（支持点路径，如 cites.law_key,cites.art）
-  --jsonl                 列表结果每条一行 JSON（无外层包装）
-  --raw                   单标量或单列标量去引号纯文本输出
-  --list-fields           列出当前子命令全部可用字段（不发网络请求）
-  --plain                 强制紧凑纯文本模式
-  --max-chars <N>         设置非终端输出字数预算（默认 8000）
-  --no-truncate           关闭非终端自动截断
+三种输出：
+  终端阅读    在终端里运行时：对齐、折行、颜色，内容超过一屏时用分页器（less）显示
+  文字        输出被管道或程序读取时：紧凑的 Markdown，默认最多 8,000 字，超出时给出接着读的命令
+  JSON        加 --json 等选项时：完整的结构化数据，供程序分析
+
+输出选项（任意子命令可用）：
+  --json                  完整的 JSON
+  --json=<f1,f2,...>      只取部分字段的 JSON（必须用等号）
+  --fields <f1,f2,...>    同上，支持点路径，如 cites.law_key,cites.art
+  --jsonl                 列表结果每条一行 JSON
+  --raw                   单个值或单列值直接输出，不带引号
+  --list-fields           列出当前子命令可用的字段（不发网络请求）
+  --plain                 在终端里也输出文字（Markdown）
+  --pretty                被管道读取时也按终端阅读排版（例如 `lith ... --pretty | less -R`）
+  --no-pager              不用分页器，直接输出
+  --max-chars <N>         文字输出的字数上限（默认 8000）
+  --no-truncate           文字输出不截断
   --strict                严格模式（例如案例库遇到文书专用筛选时直接报错）
   --api-base <URL>        覆盖服务端地址（默认 https://lithica.kawaro.space，环境变量 LITH_API_BASE）
   --api-prefix <前缀>     接口路径前缀（默认 /api；直连本机 lithica-server 可传空串 ""）
 
-说明：本工具 `lith` 为面向外部用户与 Agent 的纯 HTTP 轻量客户端；
-仓库内直读本地硬盘索引的开发工具已更名为 `lith-local`。
+环境变量：
+  NO_COLOR                设置后不输出颜色
+  LITH_PAGER / PAGER      指定分页器（默认 less -FRX）；设为 cat 即不分页
+  LITH_TOKEN              访问令牌，优先于 `lith auth login` 保存的凭证
+
+说明：`lith` 是通过网络访问刻律服务的客户端；仓库里直接读本机索引的开发工具叫 `lith-local`。
 "#;
 
 pub const SYNTAX_HELP: &str = r#"刻律 Lithica 检索语法速查（适用于 `lith search`、`lith doc search`、`lith doc stats`）
@@ -66,7 +78,7 @@ pub const SYNTAX_HELP: &str = r#"刻律 Lithica 检索语法速查（适用于 `
   ~段           同段共现：             借款~段利息
   ~N            相距不超过 N 字：       违约金~30过高
 
-3. 八段结构限定（刻律核心优势）
+3. 限定文书的某一段
   可用段名：首部: 诉辩: 原审: 查明: 本院认为: 主文: 尾部: 附录:
   示例：    本院认为:"砍头息" 查明:银行流水 主文:驳回
 
@@ -75,7 +87,7 @@ pub const SYNTAX_HELP: &str = r#"刻律 Lithica 检索语法速查（适用于 `
   @法规#条号    全文提及（含当事人主张）：             @合同法#107
   仅法规名：    @@劳动合同法                           （不限条号）
 
-5. 十一维毫秒分面与元信息筛选
+5. 筛选条件
   审级:         最高 | 高级 | 中级 | 基层 | 专门       例：审级:最高|高级
   地区:         省/市/区县前缀自动匹配                 例：地区:浙江  地区:北京
   地市: / 区县: 完整路径精确匹配                       例：地市:"浙江省|杭州市"
@@ -94,7 +106,8 @@ pub const SYNTAX_HELP: &str = r#"刻律 Lithica 检索语法速查（适用于 `
 pub const AGENT_HELP: &str = r#"lith Agent 调用规范（面向 Claude Code / Codex / Antigravity Skill）
 
 1. 输出与字段投影（无需调用 Python/jq 解析整包 JSON）
-  - 非 TTY 环境默认输出紧凑纯文本并按 8,000 字预算自动截断，末尾附精确续读命令。
+  - 输出不是终端时默认是紧凑的 Markdown：`#` 标题、`##` 小节、编号列表，没有颜色和对齐用的空格；
+    最多 8,000 字，超出时末尾写明显示了多少字，并给出接着读的命令。
   - 需要结构化字段时直接用 `--json=f1,f2` 或 `--fields f1,f2`：
       lith doc search '本院认为:"砍头息"' -n 5 --json=pkg,rid,case_no,court,judge_date,web_url
     列表简写保留精简外层 `{"total": N, "hits": [...]}`；需无包装逐行流用 `--jsonl`。
@@ -105,9 +118,10 @@ pub const AGENT_HELP: &str = r#"lith Agent 调用规范（面向 Claude Code / C
 2. 典型研究工作流（克制并发，优先切片）
   - 严禁同时并发多个重查询（服务端全站共享 4 个重查询槽位，单身份重查询默认 30 次/分钟）。
   - 找案：先 `lith doc stats '<检索式>' --by year,level,cites` 摸清全库分布与核心法条，再 `lith doc search` 取 Top N。
-  - 读案：先 `lith doc show <案号>`（非 TTY 默认 `--brief`：元信息+八段字数+本院认为+主文+引用法条版本），
+  - 读案：先 `lith doc show <案号>`（输出不是终端时默认只给基本信息、本院认为、主文和引用法条），
           再按需 `--sec 查明`、`--para 0..10` 或 `--chars 4000..8000` 续读。
-  - 查法：先 `lith law show 刑法 133之1 --at <裁判日>` 核对案发/裁判当时有效文本，
+  - 查法：先 `lith law show 刑法 133之1 --at <裁判日>` 核对案发或裁判当时有效的文本
+          （不给 --at 时取现行版本；法规已废止时取废止前最后施行的版本，并在输出里说明），
           再 `lith law history 刑法 133之1 --diff` 看历次修订，
           用 `lith law related <法规> <条号>` 挖高频配套司法解释。
   - 引证：始终在回复中附上 `web_url`（如 https://lithica.kawaro.space/doc/2019/7082777），方便人工核对。
@@ -118,7 +132,7 @@ pub const AGENT_HELP: &str = r#"lith Agent 调用规范（面向 Claude Code / C
   2 参数/语法/未知字段/--strict 错误（请按 stderr 提示修正命令）
   3 未认证或凭证已失效（提示用户运行 `lith auth login`）
   4 目标不存在（案号/rid/case_id/法规版本不存在）
-  5 存在歧义（例如案号命中多篇文书，请根据候选列表改用 `<pkg>/<rid>` 精确打开）
+  5 有歧义（例如一个案号对应多篇文书，请从列出的编号中选一篇打开）
   6 限流或服务繁忙（HTTP 429/502/503/504，等待 retry_after 后重试）
   7 网络或连接异常
 "#;

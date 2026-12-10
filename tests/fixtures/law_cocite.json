@@ -1,0 +1,167 @@
+{
+ "network": {
+  "article": {
+   "law": "民法典",
+   "art": 670,
+   "suf": 0,
+   "version": null,
+   "title": "民法典",
+   "effective": null,
+   "documents": 24331,
+   "undated": 123
+  },
+  "corpus_documents": 101994272,
+  "hits": [
+   {
+    "article": {
+     "law": "民法典",
+     "art": 669,
+     "suf": 0,
+     "version": null,
+     "title": "民法典",
+     "effective": null,
+     "documents": 1257,
+     "undated": 0
+    },
+    "together": 172,
+    "lift": 573.5998022761329,
+    "score": 5.690272367018213
+   },
+   {
+    "article": {
+     "law": "民法典",
+     "art": 561,
+     "suf": 0,
+     "version": null,
+     "title": "民法典",
+     "effective": null,
+     "documents": 28469,
+     "undated": 17
+    },
+    "together": 920,
+    "lift": 135.46635290450794,
+    "score": 4.804282370341434
+   },
+   {
+    "article": {
+     "law": "最高人民法院关于审理民间借贷案件适用法律若干问题的规定",
+     "art": 31,
+     "suf": 0,
+     "version": null,
+     "title": "最高人民法院关于审理民间借贷案件适用法律若干问题的规定",
+     "effective": null,
+     "documents": 378782,
+     "undated": 326
+    },
+    "together": 10756,
+    "lift": 119.03571487206885,
+    "score": 4.770553076449167
+   },
+   {
+    "article": {
+     "law": "民法典",
+     "art": 677,
+     "suf": 0,
+     "version": null,
+     "title": "民法典",
+     "effective": null,
+     "documents": 4987,
+     "undated": 6
+    },
+    "together": 213,
+    "lift": 179.04246932864294,
+    "score": 4.74233350548693
+   },
+   {
+    "article": {
+     "law": "民法典",
+     "art": 680,
+     "suf": 0,
+     "version": null,
+     "title": "民法典",
+     "effective": null,
+     "documents": 119299,
+     "undated": 67
+    },
+    "together": 3109,
+    "lift": 109.24454054433471,
+    "score": 4.663588292612037
+   },
+   {
+    "article": {
+     "law": "民法典",
+     "art": 667,
+     "suf": 0,
+     "version": null,
+     "title": "民法典",
+     "effective": null,
+     "documents": 687445,
+     "undated": 358
+    },
+    "together": 15937,
+    "lift": 97.18168812012813,
+    "score": 4.570846156130981
+   },
+   {
+    "article": {
+     "law": "民法典",
+     "art": 679,
+     "suf": 0,
+     "version": null,
+     "title": "民法典",
+     "effective": null,
+     "documents": 163469,
+     "undated": 94
+    },
+    "together": 3102,
+    "lift": 79.54670800367701,
+    "score": 4.348308853122601
+   },
+   {
+    "article": {
+     "law": "民法典",
+     "art": 668,
+     "suf": 0,
+     "version": null,
+     "title": "民法典",
+     "effective": null,
+     "documents": 31439,
+     "undated": 13
+    },
+    "together": 573,
+    "lift": 76.40147128533323,
+    "score": 4.189762427387146
+   },
+   {
+    "article": {
+     "law": "民法典",
+     "art": 686,
+     "suf": 0,
+     "version": null,
+     "title": "民法典",
+     "effective": null,
+     "documents": 32614,
+     "undated": 29
+    },
+    "together": 588,
+    "lift": 75.57690153378387,
+    "score": 4.182876007113173
+   },
+   {
+    "article": {
+     "law": "民法典",
+     "art": 693,
+     "suf": 0,
+     "version": null,
+     "title": "民法典",
+     "effective": null,
+     "documents": 14302,
+     "undated": 11
+    },
+    "together": 273,
+    "lift": 80.01689540448076,
+    "score": 4.083108944526976
+   }
+  ]
+ }
+}

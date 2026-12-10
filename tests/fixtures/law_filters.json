@@ -1,0 +1,447 @@
+{
+ "categories": [
+  {
+   "value": "司法解释",
+   "label": "司法解释",
+   "count": 949
+  },
+  {
+   "value": "国务院规范性文件",
+   "label": "国务院规范性文件",
+   "count": 6
+  },
+  {
+   "value": "地方性法规",
+   "label": "地方性法规",
+   "count": 2
+  },
+  {
+   "value": "地方政府规章",
+   "label": "地方政府规章",
+   "count": 43
+  },
+  {
+   "value": "地方法规",
+   "label": "地方法规（未细分）",
+   "count": 26938
+  },
+  {
+   "value": "地方规范性文件",
+   "label": "地方规范性文件",
+   "count": 6
+  },
+  {
+   "value": "宪法",
+   "label": "宪法",
+   "count": 9
+  },
+  {
+   "value": "法律",
+   "label": "法律",
+   "count": 1079
+  },
+  {
+   "value": "监察法规",
+   "label": "监察法规",
+   "count": 3
+  },
+  {
+   "value": "行政法规",
+   "label": "行政法规",
+   "count": 1318
+  },
+  {
+   "value": "部门规章",
+   "label": "部门规章",
+   "count": 184
+  },
+  {
+   "value": "部门规范性文件",
+   "label": "部门规范性文件",
+   "count": 34
+  },
+  {
+   "value": "__unknown__",
+   "label": "未明确层级",
+   "count": 2626
+  }
+ ],
+ "levels": [
+  {
+   "value": "司法解释",
+   "label": "司法解释",
+   "count": 949
+  },
+  {
+   "value": "国务院规范性文件",
+   "label": "国务院规范性文件",
+   "count": 6
+  },
+  {
+   "value": "地方性法规",
+   "label": "地方性法规",
+   "count": 2
+  },
+  {
+   "value": "地方政府规章",
+   "label": "地方政府规章",
+   "count": 43
+  },
+  {
+   "value": "地方法规",
+   "label": "地方法规（未细分）",
+   "count": 26938
+  },
+  {
+   "value": "地方规范性文件",
+   "label": "地方规范性文件",
+   "count": 6
+  },
+  {
+   "value": "宪法",
+   "label": "宪法",
+   "count": 9
+  },
+  {
+   "value": "法律",
+   "label": "法律",
+   "count": 1079
+  },
+  {
+   "value": "监察法规",
+   "label": "监察法规",
+   "count": 3
+  },
+  {
+   "value": "行政法规",
+   "label": "行政法规",
+   "count": 1318
+  },
+  {
+   "value": "部门规章",
+   "label": "部门规章",
+   "count": 184
+  },
+  {
+   "value": "部门规范性文件",
+   "label": "部门规范性文件",
+   "count": 34
+  },
+  {
+   "value": "__unknown__",
+   "label": "未明确层级",
+   "count": 2626
+  }
+ ],
+ "domains": [
+  {
+   "value": "刑法",
+   "label": "刑法",
+   "count": 36
+  },
+  {
+   "value": "宪法相关法",
+   "label": "宪法相关法",
+   "count": 78
+  },
+  {
+   "value": "民法商法",
+   "label": "民法商法",
+   "count": 47
+  },
+  {
+   "value": "社会法",
+   "label": "社会法",
+   "count": 46
+  },
+  {
+   "value": "程序法",
+   "label": "程序法",
+   "count": 14
+  },
+  {
+   "value": "经济法",
+   "label": "经济法",
+   "count": 143
+  },
+  {
+   "value": "行政法",
+   "label": "行政法",
+   "count": 151
+  },
+  {
+   "value": "诉讼与非诉讼程序法",
+   "label": "诉讼与非诉讼程序法",
+   "count": 15
+  },
+  {
+   "value": "__unknown__",
+   "label": "未标注领域",
+   "count": 32697
+  }
+ ],
+ "types": [
+  {
+   "value": "修改、废止的决定",
+   "label": "修改、废止的决定",
+   "count": 2095
+  },
+  {
+   "value": "司法解释",
+   "label": "司法解释",
+   "count": 949
+  },
+  {
+   "value": "司法解释性质文件",
+   "label": "司法解释性质文件",
+   "count": 103
+  },
+  {
+   "value": "国务院规范性文件",
+   "label": "国务院规范性文件",
+   "count": 6
+  },
+  {
+   "value": "地方性法规",
+   "label": "地方性法规",
+   "count": 2
+  },
+  {
+   "value": "地方政府规章",
+   "label": "地方政府规章",
+   "count": 43
+  },
+  {
+   "value": "地方政府规范性文件",
+   "label": "地方政府规范性文件",
+   "count": 1
+  },
+  {
+   "value": "地方法规",
+   "label": "地方法规（未细分）",
+   "count": 26938
+  },
+  {
+   "value": "地方规范性文件",
+   "label": "地方规范性文件",
+   "count": 6
+  },
+  {
+   "value": "宪法",
+   "label": "宪法",
+   "count": 9
+  },
+  {
+   "value": "法律",
+   "label": "法律",
+   "count": 1079
+  },
+  {
+   "value": "法律解释",
+   "label": "法律解释",
+   "count": 1
+  },
+  {
+   "value": "法规性决定",
+   "label": "法规性决定",
+   "count": 424
+  },
+  {
+   "value": "监察法规",
+   "label": "监察法规",
+   "count": 3
+  },
+  {
+   "value": "行业规定",
+   "label": "行业规定",
+   "count": 1
+  },
+  {
+   "value": "行政法规",
+   "label": "行政法规",
+   "count": 1318
+  },
+  {
+   "value": "部门规章",
+   "label": "部门规章",
+   "count": 184
+  },
+  {
+   "value": "部门规范性文件",
+   "label": "部门规范性文件",
+   "count": 34
+  },
+  {
+   "value": "__unknown__",
+   "label": "未标注类型",
+   "count": 1
+  }
+ ],
+ "regions": [
+  {
+   "value": "上海",
+   "label": "上海",
+   "count": 532
+  },
+  {
+   "value": "云南",
+   "label": "云南",
+   "count": 1065
+  },
+  {
+   "value": "内蒙古",
+   "label": "内蒙古",
+   "count": 1099
+  },
+  {
+   "value": "北京",
+   "label": "北京",
+   "count": 340
+  },
+  {
+   "value": "吉林",
+   "label": "吉林",
+   "count": 1053
+  },
+  {
+   "value": "四川",
+   "label": "四川",
+   "count": 1166
+  },
+  {
+   "value": "天津",
+   "label": "天津",
+   "count": 464
+  },
+  {
+   "value": "宁夏",
+   "label": "宁夏",
+   "count": 593
+  },
+  {
+   "value": "安徽",
+   "label": "安徽",
+   "count": 988
+  },
+  {
+   "value": "山东",
+   "label": "山东",
+   "count": 1417
+  },
+  {
+   "value": "山西",
+   "label": "山西",
+   "count": 963
+  },
+  {
+   "value": "广东",
+   "label": "广东",
+   "count": 2054
+  },
+  {
+   "value": "广西",
+   "label": "广西",
+   "count": 757
+  },
+  {
+   "value": "新疆",
+   "label": "新疆",
+   "count": 884
+  },
+  {
+   "value": "江苏",
+   "label": "江苏",
+   "count": 1680
+  },
+  {
+   "value": "江西",
+   "label": "江西",
+   "count": 726
+  },
+  {
+   "value": "河北",
+   "label": "河北",
+   "count": 1038
+  },
+  {
+   "value": "河南",
+   "label": "河南",
+   "count": 1131
+  },
+  {
+   "value": "浙江",
+   "label": "浙江",
+   "count": 1178
+  },
+  {
+   "value": "海南",
+   "label": "海南",
+   "count": 681
+  },
+  {
+   "value": "湖北",
+   "label": "湖北",
+   "count": 1088
+  },
+  {
+   "value": "湖南",
+   "label": "湖南",
+   "count": 959
+  },
+  {
+   "value": "甘肃",
+   "label": "甘肃",
+   "count": 828
+  },
+  {
+   "value": "福建",
+   "label": "福建",
+   "count": 974
+  },
+  {
+   "value": "西藏",
+   "label": "西藏",
+   "count": 405
+  },
+  {
+   "value": "贵州",
+   "label": "贵州",
+   "count": 1056
+  },
+  {
+   "value": "辽宁",
+   "label": "辽宁",
+   "count": 1355
+  },
+  {
+   "value": "重庆",
+   "label": "重庆",
+   "count": 488
+  },
+  {
+   "value": "陕西",
+   "label": "陕西",
+   "count": 906
+  },
+  {
+   "value": "青海",
+   "label": "青海",
+   "count": 710
+  },
+  {
+   "value": "黑龙江",
+   "label": "黑龙江",
+   "count": 877
+  },
+  {
+   "value": "__unknown__",
+   "label": "未标注地域",
+   "count": 3742
+  }
+ ],
+ "modes": [
+  "document"
+ ],
+ "documents": 33197,
+ "count_scope": "all_readable_versions"
+}

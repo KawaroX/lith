@@ -30,8 +30,17 @@ impl RuntimeConfig {
 
         let api_base = cli_api_base
             .map(|s| s.to_string())
-            .or_else(|| std::env::var("LITH_API_BASE").ok().filter(|s| !s.trim().is_empty()))
-            .or_else(|| creds.as_ref().and_then(|c| c.api_base.clone()).filter(|s| !s.trim().is_empty()))
+            .or_else(|| {
+                std::env::var("LITH_API_BASE")
+                    .ok()
+                    .filter(|s| !s.trim().is_empty())
+            })
+            .or_else(|| {
+                creds
+                    .as_ref()
+                    .and_then(|c| c.api_base.clone())
+                    .filter(|s| !s.trim().is_empty())
+            })
             .unwrap_or_else(|| DEFAULT_API_BASE.to_string());
         let api_base = api_base.trim_end_matches('/').to_string();
 
@@ -43,11 +52,19 @@ impl RuntimeConfig {
             DEFAULT_API_PREFIX.to_string()
         };
 
-        let env_token = std::env::var("LITH_TOKEN").ok().filter(|s| !s.trim().is_empty());
+        let env_token = std::env::var("LITH_TOKEN")
+            .ok()
+            .filter(|s| !s.trim().is_empty());
         let (token, expires_at, token_source) = if let Some(t) = env_token {
             (Some(t.trim().to_string()), None, Some("env"))
         } else if let Some(c) = creds {
-            if !c.access_token.trim().is_empty() {
+            // 保存的令牌只发给签发它的服务；用 --api-base 或 LITH_API_BASE 换了地址时不带令牌
+            let issued_for = c
+                .api_base
+                .as_deref()
+                .filter(|b| !b.trim().is_empty())
+                .unwrap_or(DEFAULT_API_BASE);
+            if !c.access_token.trim().is_empty() && same_origin(issued_for, &api_base) {
                 (Some(c.access_token), c.expires_at, Some("file"))
             } else {
                 (None, None, None)
@@ -68,6 +85,14 @@ impl RuntimeConfig {
     pub fn web_url(&self, path: &str) -> String {
         let clean = path.trim_start_matches('/');
         format!("{}/{clean}", self.api_base.trim_end_matches('/'))
+    }
+}
+
+/// 协议、主机、端口都相同
+pub fn same_origin(a: &str, b: &str) -> bool {
+    match (url::Url::parse(a.trim()), url::Url::parse(b.trim())) {
+        (Ok(x), Ok(y)) => x.origin() == y.origin(),
+        _ => a.trim().trim_end_matches('/') == b.trim().trim_end_matches('/'),
     }
 }
 
@@ -110,7 +135,9 @@ pub fn config_dir() -> Result<PathBuf> {
             return Ok(PathBuf::from(home).join(".config").join("lithica"));
         }
     }
-    Err(LithError::Internal("无法确定配置目录，请设置 LITH_CONFIG_DIR 或 HOME".into()))
+    Err(LithError::Internal(
+        "无法确定配置目录，请设置 LITH_CONFIG_DIR 或 HOME".into(),
+    ))
 }
 
 pub fn credentials_path() -> Result<PathBuf> {
@@ -163,4 +190,29 @@ pub fn remove_credentials() -> Result<bool> {
     fs::remove_file(&path)
         .map_err(|e| LithError::Internal(format!("删除凭证文件失败（{}）：{e}", path.display())))?;
     Ok(true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::same_origin;
+
+    #[test]
+    fn token_is_bound_to_its_server() {
+        assert!(same_origin(
+            "https://lithica.kawaro.space",
+            "https://lithica.kawaro.space/"
+        ));
+        assert!(!same_origin(
+            "https://lithica.kawaro.space",
+            "http://lithica.kawaro.space"
+        ));
+        assert!(!same_origin(
+            "https://lithica.kawaro.space",
+            "https://example.com"
+        ));
+        assert!(!same_origin(
+            "http://127.0.0.1:8810",
+            "http://127.0.0.1:8811"
+        ));
+    }
 }

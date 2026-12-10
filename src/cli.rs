@@ -12,7 +12,26 @@ pub struct GlobalArgs {
     pub api_prefix: Option<String>,
 }
 
-/// 供 `main()` 与集成测试直接调用的主分发函数
+/// 一次运行的输出及其排版方式
+pub struct Output {
+    pub text: String,
+    /// 按终端阅读排版（`main` 据此决定是否用分页器）
+    pub human: bool,
+    pub no_pager: bool,
+}
+
+/// `main()` 的入口：返回输出文字与排版方式
+pub fn run(raw_args: &[String]) -> Result<Output> {
+    let no_pager = raw_args.iter().any(|a| a == "--no-pager");
+    let text = run_args(raw_args)?;
+    Ok(Output {
+        text,
+        human: crate::render::took_human_layout(),
+        no_pager,
+    })
+}
+
+/// 主分发函数（集成测试直接调用）
 pub fn run_args(raw_args: &[String]) -> Result<String> {
     if raw_args.is_empty() {
         return Ok(help::OVERVIEW_HELP.to_string());
@@ -126,6 +145,14 @@ fn try_parse_global(args: &[String], i: usize, g: &mut GlobalArgs) -> Result<Opt
         g.out.plain = true;
         return Ok(Some(1));
     }
+    if a == "--pretty" {
+        g.out.pretty = true;
+        return Ok(Some(1));
+    }
+    if a == "--no-pager" {
+        g.out.no_pager = true;
+        return Ok(Some(1));
+    }
     if a == "--no-truncate" {
         g.out.no_truncate = true;
         return Ok(Some(1));
@@ -174,7 +201,11 @@ fn next_val<'a>(args: &'a [String], i: usize, flag: &str) -> Result<&'a str> {
         .ok_or_else(|| LithError::Usage(format!("选项 {flag} 缺少参数值")))
 }
 
-fn opt_eq_or_next<'a>(args: &'a [String], i: usize, flag: &str) -> Result<Option<(&'a str, usize)>> {
+fn opt_eq_or_next<'a>(
+    args: &'a [String],
+    i: usize,
+    flag: &str,
+) -> Result<Option<(&'a str, usize)>> {
     let a = &args[i];
     if a == flag {
         return Ok(Some((next_val(args, i, flag)?, 2)));
@@ -210,7 +241,9 @@ fn dispatch_search(client: &Client, args: &[String], g: &GlobalArgs) -> Result<S
             if a == "-h" || a == "--help" {
                 return Ok("用法：lith search <检索式> [-n <每类条数，默认5>]\n串行查询法条、权威案例、裁判文书各前 N 条及各自命中总数。".into());
             }
-            if let Some((v, step)) = opt_eq_or_next(args, i, "-n")?.or(opt_eq_or_next(args, i, "--limit")?) {
+            if let Some((v, step)) =
+                opt_eq_or_next(args, i, "-n")?.or(opt_eq_or_next(args, i, "--limit")?)
+            {
                 limit = parse_usize(v, "--limit")?;
                 i += step;
                 continue;
@@ -288,12 +321,16 @@ fn dispatch_doc_search(client: &Client, args: &[String], g: &GlobalArgs) -> Resu
                 i += step;
                 continue;
             }
-            if let Some((v, step)) = opt_eq_or_next(args, i, "--pub")?.or(opt_eq_or_next(args, i, "--publication")?) {
+            if let Some((v, step)) =
+                opt_eq_or_next(args, i, "--pub")?.or(opt_eq_or_next(args, i, "--publication")?)
+            {
                 publication = Some(v.to_string());
                 i += step;
                 continue;
             }
-            if let Some((v, step)) = opt_eq_or_next(args, i, "-n")?.or(opt_eq_or_next(args, i, "--limit")?) {
+            if let Some((v, step)) =
+                opt_eq_or_next(args, i, "-n")?.or(opt_eq_or_next(args, i, "--limit")?)
+            {
                 limit = parse_usize(v, "--limit")?;
                 i += step;
                 continue;
@@ -304,7 +341,9 @@ fn dispatch_doc_search(client: &Client, args: &[String], g: &GlobalArgs) -> Resu
                 continue;
             }
             if a.starts_with("--") {
-                return Err(LithError::Usage(format!("`lith doc search` 不支持选项 {a}")));
+                return Err(LithError::Usage(format!(
+                    "`lith doc search` 不支持选项 {a}"
+                )));
             }
         }
         pos.push(a.clone());
@@ -353,13 +392,41 @@ fn dispatch_doc_show(client: &Client, args: &[String], g: &GlobalArgs) -> Result
                 return Ok("用法：lith doc show <案号|pkg/rid|case/编号|doc_id|网页URL> [选项]\n  --sec <段名,...>    按八段切片（首部,诉辩,原审,查明,本院认为,主文,尾部,附录）\n  --para <起..止>     按阅读段区间切片（如 0..5）\n  --chars <起..止>    按原文码点区间切片（如 0..4000）\n  --brief             摘要视图（元信息+八段概览+本院认为+主文+引用法条；非终端默认）\n  --full              输出完整正文\n  --cites             只看去重引用法条与裁判日历史版本绑定\n  --repairs           只看正文修复标注\n  --meta              仅查元数据与存在性（不拉全文）\n  --case-no / --doc-id 显式指定按案号或文书网编号定位".into());
             }
             match a.as_str() {
-                "--case-no" => { force_case_no = true; i += 1; continue; }
-                "--doc-id" => { force_doc_id = true; i += 1; continue; }
-                "--full" => { full = true; i += 1; continue; }
-                "--brief" => { brief = true; i += 1; continue; }
-                "--cites" => { cites = true; i += 1; continue; }
-                "--repairs" => { repairs = true; i += 1; continue; }
-                "--meta" => { meta_only = true; i += 1; continue; }
+                "--case-no" => {
+                    force_case_no = true;
+                    i += 1;
+                    continue;
+                }
+                "--doc-id" => {
+                    force_doc_id = true;
+                    i += 1;
+                    continue;
+                }
+                "--full" => {
+                    full = true;
+                    i += 1;
+                    continue;
+                }
+                "--brief" => {
+                    brief = true;
+                    i += 1;
+                    continue;
+                }
+                "--cites" => {
+                    cites = true;
+                    i += 1;
+                    continue;
+                }
+                "--repairs" => {
+                    repairs = true;
+                    i += 1;
+                    continue;
+                }
+                "--meta" => {
+                    meta_only = true;
+                    i += 1;
+                    continue;
+                }
                 _ => {}
             }
             if let Some((v, step)) = opt_eq_or_next(args, i, "--sec")? {
@@ -412,7 +479,11 @@ fn dispatch_doc_related(client: &Client, args: &[String], g: &GlobalArgs) -> Res
             "-h" | "--help" => return Ok("用法：lith doc related <案号|pkg/rid|doc_id>".into()),
             "--case-no" => force_case_no = true,
             "--doc-id" => force_doc_id = true,
-            s if s.starts_with("--") => return Err(LithError::Usage(format!("`lith doc related` 不支持选项 {s}"))),
+            s if s.starts_with("--") => {
+                return Err(LithError::Usage(format!(
+                    "`lith doc related` 不支持选项 {s}"
+                )));
+            }
             _ => pos.push(a.clone()),
         }
     }
@@ -427,7 +498,9 @@ fn dispatch_doc_similar(client: &Client, args: &[String], g: &GlobalArgs) -> Res
     while i < args.len() {
         let a = &args[i];
         if a == "-h" || a == "--help" {
-            return Ok("用法：lith doc similar (--text <案情文本> | --file <txt/docx/pdf路径> | -)".into());
+            return Ok(
+                "用法：lith doc similar (--text <案情文本> | --file <txt/docx/pdf路径> | -)".into(),
+            );
         }
         if a == "-" {
             from_stdin = true;
@@ -444,7 +517,9 @@ fn dispatch_doc_similar(client: &Client, args: &[String], g: &GlobalArgs) -> Res
             i += step;
             continue;
         }
-        return Err(LithError::Usage(format!("`lith doc similar` 不支持参数 {a}")));
+        return Err(LithError::Usage(format!(
+            "`lith doc similar` 不支持参数 {a}"
+        )));
     }
     doc::run_doc_similar(client, text.as_deref(), file.as_deref(), from_stdin, &g.out)
 }
@@ -472,12 +547,16 @@ fn dispatch_doc_stats(client: &Client, args: &[String], g: &GlobalArgs) -> Resul
                 i += step;
                 continue;
             }
-            if let Some((v, step)) = opt_eq_or_next(args, i, "--pub")?.or(opt_eq_or_next(args, i, "--publication")?) {
+            if let Some((v, step)) =
+                opt_eq_or_next(args, i, "--pub")?.or(opt_eq_or_next(args, i, "--publication")?)
+            {
                 publication = Some(v.to_string());
                 i += step;
                 continue;
             }
-            if let Some((v, step)) = opt_eq_or_next(args, i, "-n")?.or(opt_eq_or_next(args, i, "--limit")?) {
+            if let Some((v, step)) =
+                opt_eq_or_next(args, i, "-n")?.or(opt_eq_or_next(args, i, "--limit")?)
+            {
                 limit = parse_usize(v, "--limit")?;
                 i += step;
                 continue;
@@ -489,7 +568,14 @@ fn dispatch_doc_stats(client: &Client, args: &[String], g: &GlobalArgs) -> Resul
         pos.push(a.clone());
         i += 1;
     }
-    doc::run_doc_stats(client, &pos.join(" "), by.as_deref(), publication.as_deref(), limit, &g.out)
+    doc::run_doc_stats(
+        client,
+        &pos.join(" "),
+        by.as_deref(),
+        publication.as_deref(),
+        limit,
+        &g.out,
+    )
 }
 
 // ---------- `lith law` ----------
@@ -531,31 +617,75 @@ fn dispatch_law_search(client: &Client, args: &[String], g: &GlobalArgs) -> Resu
     while i < args.len() {
         let a = &args[i];
         if !after_dd {
-            if a == "--" { after_dd = true; i += 1; continue; }
+            if a == "--" {
+                after_dd = true;
+                i += 1;
+                continue;
+            }
             if a == "-h" || a == "--help" {
                 return Ok("用法：lith law search <检索词> [--whole] [--at YYYY-MM-DD | --all-versions] [--levels ...] [--domains ...] [--types ...] [--regions ...] [--list-filters] [-n N]".into());
             }
             match a.as_str() {
-                "--whole" => { whole = true; i += 1; continue; }
-                "--list-filters" => { list_filters = true; i += 1; continue; }
-                "--all-versions" => { all_versions = true; i += 1; continue; }
+                "--whole" => {
+                    whole = true;
+                    i += 1;
+                    continue;
+                }
+                "--list-filters" => {
+                    list_filters = true;
+                    i += 1;
+                    continue;
+                }
+                "--all-versions" => {
+                    all_versions = true;
+                    i += 1;
+                    continue;
+                }
                 _ => {}
             }
-            if let Some((v, step)) = opt_eq_or_next(args, i, "--at")?.or(opt_eq_or_next(args, i, "--date")?) {
-                at = Some(v.to_string()); i += step; continue;
+            if let Some((v, step)) =
+                opt_eq_or_next(args, i, "--at")?.or(opt_eq_or_next(args, i, "--date")?)
+            {
+                at = Some(v.to_string());
+                i += step;
+                continue;
             }
-            if let Some((v, step)) = opt_eq_or_next(args, i, "--levels")? { levels = Some(v.to_string()); i += step; continue; }
-            if let Some((v, step)) = opt_eq_or_next(args, i, "--domains")? { domains = Some(v.to_string()); i += step; continue; }
-            if let Some((v, step)) = opt_eq_or_next(args, i, "--types")? { types = Some(v.to_string()); i += step; continue; }
-            if let Some((v, step)) = opt_eq_or_next(args, i, "--regions")? { regions = Some(v.to_string()); i += step; continue; }
-            if let Some((v, step)) = opt_eq_or_next(args, i, "-n")?.or(opt_eq_or_next(args, i, "--limit")?) {
-                limit = parse_usize(v, "--limit")?; i += step; continue;
+            if let Some((v, step)) = opt_eq_or_next(args, i, "--levels")? {
+                levels = Some(v.to_string());
+                i += step;
+                continue;
+            }
+            if let Some((v, step)) = opt_eq_or_next(args, i, "--domains")? {
+                domains = Some(v.to_string());
+                i += step;
+                continue;
+            }
+            if let Some((v, step)) = opt_eq_or_next(args, i, "--types")? {
+                types = Some(v.to_string());
+                i += step;
+                continue;
+            }
+            if let Some((v, step)) = opt_eq_or_next(args, i, "--regions")? {
+                regions = Some(v.to_string());
+                i += step;
+                continue;
+            }
+            if let Some((v, step)) =
+                opt_eq_or_next(args, i, "-n")?.or(opt_eq_or_next(args, i, "--limit")?)
+            {
+                limit = parse_usize(v, "--limit")?;
+                i += step;
+                continue;
             }
             if let Some((v, step)) = opt_eq_or_next(args, i, "--offset")? {
-                offset = parse_usize(v, "--offset")?; i += step; continue;
+                offset = parse_usize(v, "--offset")?;
+                i += step;
+                continue;
             }
             if a.starts_with("--") {
-                return Err(LithError::Usage(format!("`lith law search` 不支持选项 {a}")));
+                return Err(LithError::Usage(format!(
+                    "`lith law search` 不支持选项 {a}"
+                )));
             }
         }
         pos.push(a.clone());
@@ -594,18 +724,34 @@ fn dispatch_law_show(client: &Client, args: &[String], g: &GlobalArgs) -> Result
             return Ok("用法：lith law show <法规> [条号] [--at YYYY-MM-DD | --version <id>] [--toc] [--blocks <id,...>] [--full]\n示例：`lith law show 刑法 133之1 --at 2012-01-01` 或 `lith law show 民法典 --toc`".into());
         }
         match a.as_str() {
-            "--toc" => { toc = true; i += 1; continue; }
-            "--full" => { full = true; i += 1; continue; }
+            "--toc" => {
+                toc = true;
+                i += 1;
+                continue;
+            }
+            "--full" => {
+                full = true;
+                i += 1;
+                continue;
+            }
             _ => {}
         }
-        if let Some((v, step)) = opt_eq_or_next(args, i, "--at")?.or(opt_eq_or_next(args, i, "--date")?) {
-            at = Some(v.to_string()); i += step; continue;
+        if let Some((v, step)) =
+            opt_eq_or_next(args, i, "--at")?.or(opt_eq_or_next(args, i, "--date")?)
+        {
+            at = Some(v.to_string());
+            i += step;
+            continue;
         }
         if let Some((v, step)) = opt_eq_or_next(args, i, "--version")? {
-            version = Some(v.to_string()); i += step; continue;
+            version = Some(v.to_string());
+            i += step;
+            continue;
         }
         if let Some((v, step)) = opt_eq_or_next(args, i, "--blocks")? {
-            blocks = Some(v.to_string()); i += step; continue;
+            blocks = Some(v.to_string());
+            i += step;
+            continue;
         }
         if a.starts_with("--") {
             return Err(LithError::Usage(format!("`lith law show` 不支持选项 {a}")));
@@ -613,7 +759,18 @@ fn dispatch_law_show(client: &Client, args: &[String], g: &GlobalArgs) -> Result
         pos.push(a.clone());
         i += 1;
     }
-    law::run_law_show(client, law::LawShowArgs { positional: pos, at, version, toc, blocks, full }, &g.out)
+    law::run_law_show(
+        client,
+        law::LawShowArgs {
+            positional: pos,
+            at,
+            version,
+            toc,
+            blocks,
+            full,
+        },
+        &g.out,
+    )
 }
 
 fn dispatch_law_history(client: &Client, args: &[String], g: &GlobalArgs) -> Result<String> {
@@ -626,12 +783,20 @@ fn dispatch_law_history(client: &Client, args: &[String], g: &GlobalArgs) -> Res
         if a == "-h" || a == "--help" {
             return Ok("用法：lith law history <法规> <条号> [--version <id>] [--diff]".into());
         }
-        if a == "--diff" { diff = true; i += 1; continue; }
+        if a == "--diff" {
+            diff = true;
+            i += 1;
+            continue;
+        }
         if let Some((v, step)) = opt_eq_or_next(args, i, "--version")? {
-            version = Some(v.to_string()); i += step; continue;
+            version = Some(v.to_string());
+            i += step;
+            continue;
         }
         if a.starts_with("--") {
-            return Err(LithError::Usage(format!("`lith law history` 不支持选项 {a}")));
+            return Err(LithError::Usage(format!(
+                "`lith law history` 不支持选项 {a}"
+            )));
         }
         pos.push(a.clone());
         i += 1;
@@ -656,18 +821,52 @@ fn dispatch_law_docs(client: &Client, args: &[String], g: &GlobalArgs) -> Result
         if a == "-h" || a == "--help" {
             return Ok("用法：lith law docs <法规> <条号> [--role applied|other|all] [--version <id>] [--lineage] [--year YYYY] [--level 审级] [--cause 案由] [--sort ...] [-n N] [--offset N]".into());
         }
-        if a == "--lineage" { lineage = true; i += 1; continue; }
-        if let Some((v, step)) = opt_eq_or_next(args, i, "--role")? { role = Some(v.to_string()); i += step; continue; }
-        if let Some((v, step)) = opt_eq_or_next(args, i, "--version")? { version = Some(v.to_string()); i += step; continue; }
-        if let Some((v, step)) = opt_eq_or_next(args, i, "--year")? { year = Some(v.to_string()); i += step; continue; }
-        if let Some((v, step)) = opt_eq_or_next(args, i, "--level")? { level = Some(v.to_string()); i += step; continue; }
-        if let Some((v, step)) = opt_eq_or_next(args, i, "--cause")? { cause = Some(v.to_string()); i += step; continue; }
-        if let Some((v, step)) = opt_eq_or_next(args, i, "--sort")? { sort = Some(v.to_string()); i += step; continue; }
-        if let Some((v, step)) = opt_eq_or_next(args, i, "-n")?.or(opt_eq_or_next(args, i, "--limit")?) {
-            limit = parse_usize(v, "--limit")?; i += step; continue;
+        if a == "--lineage" {
+            lineage = true;
+            i += 1;
+            continue;
+        }
+        if let Some((v, step)) = opt_eq_or_next(args, i, "--role")? {
+            role = Some(v.to_string());
+            i += step;
+            continue;
+        }
+        if let Some((v, step)) = opt_eq_or_next(args, i, "--version")? {
+            version = Some(v.to_string());
+            i += step;
+            continue;
+        }
+        if let Some((v, step)) = opt_eq_or_next(args, i, "--year")? {
+            year = Some(v.to_string());
+            i += step;
+            continue;
+        }
+        if let Some((v, step)) = opt_eq_or_next(args, i, "--level")? {
+            level = Some(v.to_string());
+            i += step;
+            continue;
+        }
+        if let Some((v, step)) = opt_eq_or_next(args, i, "--cause")? {
+            cause = Some(v.to_string());
+            i += step;
+            continue;
+        }
+        if let Some((v, step)) = opt_eq_or_next(args, i, "--sort")? {
+            sort = Some(v.to_string());
+            i += step;
+            continue;
+        }
+        if let Some((v, step)) =
+            opt_eq_or_next(args, i, "-n")?.or(opt_eq_or_next(args, i, "--limit")?)
+        {
+            limit = parse_usize(v, "--limit")?;
+            i += step;
+            continue;
         }
         if let Some((v, step)) = opt_eq_or_next(args, i, "--offset")? {
-            offset = parse_usize(v, "--offset")?; i += step; continue;
+            offset = parse_usize(v, "--offset")?;
+            i += step;
+            continue;
         }
         if a.starts_with("--") {
             return Err(LithError::Usage(format!("`lith law docs` 不支持选项 {a}")));
@@ -677,7 +876,18 @@ fn dispatch_law_docs(client: &Client, args: &[String], g: &GlobalArgs) -> Result
     }
     law::run_law_docs(
         client,
-        law::LawDocsArgs { positional: pos, role, version, lineage, year, level, cause, sort, offset, limit },
+        law::LawDocsArgs {
+            positional: pos,
+            role,
+            version,
+            lineage,
+            year,
+            level,
+            cause,
+            sort,
+            offset,
+            limit,
+        },
         &g.out,
     )
 }
@@ -692,10 +902,14 @@ fn dispatch_law_related(client: &Client, args: &[String], g: &GlobalArgs) -> Res
             return Ok("用法：lith law related <法规> <条号> [--version <id>]".into());
         }
         if let Some((v, step)) = opt_eq_or_next(args, i, "--version")? {
-            version = Some(v.to_string()); i += step; continue;
+            version = Some(v.to_string());
+            i += step;
+            continue;
         }
         if a.starts_with("--") {
-            return Err(LithError::Usage(format!("`lith law related` 不支持选项 {a}")));
+            return Err(LithError::Usage(format!(
+                "`lith law related` 不支持选项 {a}"
+            )));
         }
         pos.push(a.clone());
         i += 1;
@@ -713,9 +927,17 @@ fn dispatch_law_stats(client: &Client, args: &[String], g: &GlobalArgs) -> Resul
         if a == "-h" || a == "--help" {
             return Ok("用法：lith law stats <条文>... [--by year,level,c1,c2] [-n N]\n1条：适用文书分布；2–3条：逐年适用趋势对比（如 `lith law stats 民法典 577 584 合同法 107`）。".into());
         }
-        if let Some((v, step)) = opt_eq_or_next(args, i, "--by")? { by = Some(v.to_string()); i += step; continue; }
-        if let Some((v, step)) = opt_eq_or_next(args, i, "-n")?.or(opt_eq_or_next(args, i, "--limit")?) {
-            limit = parse_usize(v, "--limit")?; i += step; continue;
+        if let Some((v, step)) = opt_eq_or_next(args, i, "--by")? {
+            by = Some(v.to_string());
+            i += step;
+            continue;
+        }
+        if let Some((v, step)) =
+            opt_eq_or_next(args, i, "-n")?.or(opt_eq_or_next(args, i, "--limit")?)
+        {
+            limit = parse_usize(v, "--limit")?;
+            i += step;
+            continue;
         }
         if a.starts_with("--") {
             return Err(LithError::Usage(format!("`lith law stats` 不支持选项 {a}")));
@@ -760,7 +982,9 @@ fn dispatch_auth(client: &Client, args: &[String], g: &GlobalArgs) -> Result<Str
         }
         "logout" => auth::run_logout(&g.out),
         "status" => auth::run_status(client, &g.out),
-        other => Err(LithError::Usage(format!("未知子命令 `lith auth {other}`；可用：login、logout、status"))),
+        other => Err(LithError::Usage(format!(
+            "未知子命令 `lith auth {other}`；可用：login、logout、status"
+        ))),
     }
 }
 
@@ -776,13 +1000,19 @@ fn dispatch_api(client: &Client, args: &[String], g: &GlobalArgs) -> Result<Stri
     let mut i = 0;
     while i < args.len() {
         let a = &args[i];
-        if let Some((v, step)) = opt_eq_or_next(args, i, "-q")?.or(opt_eq_or_next(args, i, "--query")?) {
-            let (k, val) = v.split_once('=').ok_or_else(|| LithError::Usage(format!("查询参数应为 key=value：{v}")))?;
+        if let Some((v, step)) =
+            opt_eq_or_next(args, i, "-q")?.or(opt_eq_or_next(args, i, "--query")?)
+        {
+            let (k, val) = v
+                .split_once('=')
+                .ok_or_else(|| LithError::Usage(format!("查询参数应为 key=value：{v}")))?;
             query_pairs.push((k.to_string(), val.to_string()));
             i += step;
             continue;
         }
-        if let Some((v, step)) = opt_eq_or_next(args, i, "--data")?.or(opt_eq_or_next(args, i, "-d")?) {
+        if let Some((v, step)) =
+            opt_eq_or_next(args, i, "--data")?.or(opt_eq_or_next(args, i, "-d")?)
+        {
             body = Some(v.to_string());
             i += step;
             continue;
@@ -794,7 +1024,16 @@ fn dispatch_api(client: &Client, args: &[String], g: &GlobalArgs) -> Result<Stri
         i += 1;
     }
     if pos.len() < 2 {
-        return Err(LithError::Usage("用法：lith api <GET|POST> <路径> [-q k=v]... [--data <JSON>]".into()));
+        return Err(LithError::Usage(
+            "用法：lith api <GET|POST> <路径> [-q k=v]... [--data <JSON>]".into(),
+        ));
     }
-    api::run_api(client, &pos[0], &pos[1], &query_pairs, body.as_deref(), &g.out)
+    api::run_api(
+        client,
+        &pos[0],
+        &pos[1],
+        &query_pairs,
+        body.as_deref(),
+        &g.out,
+    )
 }

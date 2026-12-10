@@ -1,0 +1,192 @@
+{
+ "took_ms": 730.612302,
+ "total": 1505,
+ "offset": 0,
+ "limit": 3,
+ "sort": "relevance",
+ "notes": [],
+ "hits": [
+  {
+   "pkg": "2024",
+   "year": "2024",
+   "rid": 2360314,
+   "doc_id": "b9352bf9cf9d77b49dade7a0f041588ac3d0c11fa631df7d5777783b8d0d7b2b",
+   "score": 30.862568,
+   "body_withheld": false,
+   "case_no": "（2024）京03民终716号",
+   "title": "金某与方某民间借贷纠纷二审民事判决书",
+   "court": "北京市第三中级人民法院",
+   "display_title": "金某与方某民间借贷纠纷二审民事判决书",
+   "title_source": "metadata",
+   "court_inferred": null,
+   "case_no_inferred": null,
+   "judge_date": "2024-02-02",
+   "cause": "民间借贷纠纷",
+   "cause_path": "合同、无因管理、不当得利纠纷|合同纠纷|借款合同纠纷|民间借贷纠纷",
+   "causes": [
+    "民间借贷纠纷"
+   ],
+   "doc_type": "判决书",
+   "case_type": "民事案件",
+   "procedure": "民事二审",
+   "court_level": "中级",
+   "province": "北京市",
+   "city": "北京市|北京市",
+   "county": "未知",
+   "snippets": [
+    {
+     "start": 273,
+     "end": 376,
+     "match_start": 313,
+     "match_end": 316,
+     "text": ".46元）。2、方某承担一审、二审的诉讼费。事实和理由：方某收取金某15000元砍头息事实清楚。方某利用金某急需资金周转的弱势，在方某转给金某30万元借款前，要求金某先付15000元砍头息。方某知道支付砍头"
+    },
+    {
+     "start": 324,
+     "end": 427,
+     "match_start": 364,
+     "match_end": 367,
+     "text": "用金某急需资金周转的弱势，在方某转给金某30万元借款前，要求金某先付15000元砍头息。方某知道支付砍头息系违法行为，为规避法律规定，其要求金某通过其朋友孙某将15000元付给方某的亲哥哥方某1，而且金某支"
+    },
+    {
+     "start": 334,
+     "end": 437,
+     "match_start": 374,
+     "match_end": 377,
+     "text": "弱势，在方某转给金某30万元借款前，要求金某先付15000元砍头息。方某知道支付砍头息系违法行为，为规避法律规定，其要求金某通过其朋友孙某将15000元付给方某的亲哥哥方某1，而且金某支付方某15000元砍"
+    }
+   ]
+  },
+  {
+   "pkg": "2025",
+   "year": "2025",
+   "rid": 2107606,
+   "doc_id": "b186022801e16441ba295cd2583db5e5",
+   "score": 30.305023,
+   "body_withheld": false,
+   "case_no": "(2025)京0107民初2877号",
+   "title": "洪某某与陈某某民间借贷纠纷一审民事案",
+   "court": "北京市石景山区人民法院",
+   "display_title": "洪某某与陈某某民间借贷纠纷一审民事案",
+   "title_source": "metadata",
+   "court_inferred": null,
+   "case_no_inferred": null,
+   "judge_date": "2025-04-16",
+   "cause": "民间借贷纠纷",
+   "cause_path": "合同、无因管理、不当得利纠纷|合同纠纷|借款合同纠纷|民间借贷纠纷",
+   "causes": [
+    "民间借贷纠纷"
+   ],
+   "doc_type": "判决书",
+   "case_type": "民事案件",
+   "procedure": "民事一审",
+   "court_level": "基层",
+   "province": "北京市",
+   "city": "北京市|北京市",
+   "county": "北京市|北京市|石景山区",
+   "snippets": [
+    {
+     "start": 455,
+     "end": 558,
+     "match_start": 495,
+     "match_end": 498,
+     "text": "借款，现向法院提起诉讼，请求法院支持原告的全部诉讼请求。\n被告陈某辩称，本案存在砍头息3万元，已经偿还原告3万元，剩余本金应为4万元，同意给原告5万元，要求法院调解解决此案。\n当事人围绕诉讼请求依法提交了证"
+    },
+    {
+     "start": 769,
+     "end": 872,
+     "match_start": 809,
+     "match_end": 812,
+     "text": "日、7月4日共计偿还洪某30000元。\n庭审中，陈某主张案涉款项存在30000元砍头息，经多次释明及询问，洪某否认案涉款项存在砍头息。陈某表示砍头息系当天从银行取款后，在其车上交给洪某，洪某否认。陈某表示其"
+    },
+    {
+     "start": 792,
+     "end": 895,
+     "match_start": 832,
+     "match_end": 835,
+     "text": "，陈某主张案涉款项存在30000元砍头息，经多次释明及询问，洪某否认案涉款项存在砍头息。陈某表示砍头息系当天从银行取款后，在其车上交给洪某，洪某否认。陈某表示其车内无监控，没有证据能证明案涉款项存在砍头息，"
+    }
+   ]
+  },
+  {
+   "pkg": "2024",
+   "year": "2024",
+   "rid": 2453205,
+   "doc_id": "c05a549ce8fae071743f310412f7644cbcf8b5b0f85b336bf71c9b47f63f5d43",
+   "score": 29.649237,
+   "body_withheld": false,
+   "case_no": "（2024）新民申1962号",
+   "title": "刘某、巴州某某房地产开发有限公司民间借贷纠纷民事二审民事裁定书",
+   "court": "新疆维吾尔自治区高级人民法院",
+   "display_title": "刘某、巴州某某房地产开发有限公司民间借贷纠纷民事二审民事裁定书",
+   "title_source": "metadata",
+   "court_inferred": null,
+   "case_no_inferred": null,
+   "judge_date": "2024-07-29",
+   "cause": "民间借贷纠纷",
+   "cause_path": "合同、无因管理、不当得利纠纷|合同纠纷|借款合同纠纷|民间借贷纠纷",
+   "causes": [
+    "民间借贷纠纷"
+   ],
+   "doc_type": "裁定书",
+   "case_type": "民事案件",
+   "procedure": "民事二审",
+   "court_level": "高级",
+   "province": "新疆维吾尔自治区",
+   "city": "未知",
+   "county": "未知",
+   "snippets": [
+    {
+     "start": 310,
+     "end": 413,
+     "match_start": 350,
+     "match_end": 353,
+     "text": "审。本院依法组成合议庭进行了审查，现已审查终结。\n刘某申请再审称，民间借贷中的“砍头息”通常是指在借款时，出借人预先从本金中扣除利息，然后将剩余款项支付给借款人，其核心是借款人实际收到的金额较低，却需要按更"
+    },
+    {
+     "start": 519,
+     "end": 622,
+     "match_start": 559,
+     "match_end": 562,
+     "text": "以扣除利息，以及出借人在交付全部借款本金的当日或次日即要求借款人支付利息等认定“砍头息”的基本要件。某某公司并未举证证明其支付过2018年2月的利息。某某公司提前支付该笔利息系该公司自愿处分行为，其没有提供"
+    },
+    {
+     "start": 589,
+     "end": 692,
+     "match_start": 629,
+     "match_end": 632,
+     "text": "月的利息。某某公司提前支付该笔利息系该公司自愿处分行为，其没有提供证据证明属于“砍头息”的情况下，依据《最高人民法院关于适用〈中华人民共和国民事诉讼法〉的解释》依据第九十条的规定，应承担举证不能的不利后果，"
+    }
+   ]
+  }
+ ],
+ "publication": {
+  "published": 1505,
+  "withheld": 0
+ },
+ "groups": [
+  {
+   "size": 1,
+   "shared_parties": [],
+   "members": [],
+   "may_have_more": false
+  },
+  {
+   "size": 1,
+   "shared_parties": [],
+   "members": [],
+   "may_have_more": false
+  },
+  {
+   "size": 1,
+   "shared_parties": [],
+   "members": [],
+   "may_have_more": false
+  }
+ ],
+ "grouping": {
+  "mode": "batch",
+  "window": 200,
+  "groups": 198
+ }
+}

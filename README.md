@@ -36,13 +36,19 @@ lith auth login --code <访问码>  # 非交互直连登录
 lith auth status           # 查看当前认证状态与库规模
 ```
 
+## 三种输出
+
+- **在终端里运行**：给人读。标题、灰色的元信息、首行缩进的正文、对齐的列表和表格；文书抬头居中、署名靠右；内容超过一屏时用分页器（`less`）显示。设置 `NO_COLOR` 可关闭颜色，`--no-pager` 不用分页器。
+- **输出被管道或程序读取**（如 Claude Code、Codex 调用）：紧凑的 Markdown，没有装饰符号和对齐用的空格，默认最多 8,000 字，超出时在末尾给出接着读的命令。在终端里也想要这种格式时加 `--plain`；管道里也想要终端排版时加 `--pretty`。
+- **`--json`**：完整的结构化数据，供程序分析；`--json=字段1,字段2` 或 `--fields` 只取部分字段，`--jsonl` 每条一行。
+
 ## 常用命令示例
 
 ```bash
 # 综合检索（法条 + 权威案例 + 裁判文书）
 lith search 砍头息
 
-# 文书检索（八段结构限定、审级分面、字段投影 JSON）
+# 文书检索（限定文书的某一段、按审级筛选、只取部分字段的 JSON）
 lith doc search '本院认为:"砍头息" 审级:高级' -n 5
 lith doc search '本院认为:"砍头息" 审级:高级' -n 5 --json=pkg,rid,case_no,court,judge_date,web_url
 
@@ -55,17 +61,18 @@ lith doc show 2020/10981651 --cites
 lith doc search 醉酒驾驶 --type 指导性案例 --counts
 lith doc show case/指导案例271号
 
-# 亿级毫秒分面分布与高频榜单
+# 命中文书的分布、高频法条与高频法院
 lith doc stats '本院认为:"砍头息"' --by year,level,prov
 lith doc stats '案由:民间借贷纠纷' --by cites
 lith doc stats '案由:民间借贷纠纷' --by courts
 
 # 法规条文、历史版本回溯、整部目录与历次修订对比
 lith law show 刑法 133之1 --at 2012-01-01
+lith law show 合同法 52            # 已废止的法规给出废止前最后施行的版本
 lith law show 民法典 --toc
 lith law history 刑法 133之1 --diff
 
-# 法条共引网络与多条逐年适用趋势对比
+# 常与某条一起引用的法条；多条法条逐年适用趋势对比
 lith law related 民法典 577
 lith law stats 民法典 577 584 合同法 107
 

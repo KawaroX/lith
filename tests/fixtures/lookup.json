@@ -1,0 +1,28 @@
+{
+ "took_ms": 16.019054,
+ "total": 1,
+ "truncated": false,
+ "duplicate_doc_id": false,
+ "note": null,
+ "matches": [
+  {
+   "pkg": "2024",
+   "year": "2024",
+   "rid": 2453205,
+   "doc_id": "c05a549ce8fae071743f310412f7644cbcf8b5b0f85b336bf71c9b47f63f5d43",
+   "body_withheld": false,
+   "case_no": "（2024）新民申1962号",
+   "title": "刘某、巴州某某房地产开发有限公司民间借贷纠纷民事二审民事裁定书",
+   "court": "新疆维吾尔自治区高级人民法院",
+   "display_title": "刘某、巴州某某房地产开发有限公司民间借贷纠纷民事二审民事裁定书",
+   "title_source": "metadata",
+   "court_inferred": null,
+   "case_no_inferred": null,
+   "judge_date": "2024-07-29"
+  }
+ ],
+ "publication": {
+  "published": 1,
+  "withheld": 0
+ }
+}

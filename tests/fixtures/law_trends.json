@@ -1,0 +1,258 @@
+{
+ "network": {
+  "years": [
+   {
+    "year": 1988,
+    "documents": 1
+   },
+   {
+    "year": 1990,
+    "documents": 3
+   },
+   {
+    "year": 1991,
+    "documents": 11
+   },
+   {
+    "year": 1992,
+    "documents": 21
+   },
+   {
+    "year": 1993,
+    "documents": 9
+   },
+   {
+    "year": 1994,
+    "documents": 3
+   },
+   {
+    "year": 1995,
+    "documents": 20
+   },
+   {
+    "year": 1996,
+    "documents": 20
+   },
+   {
+    "year": 1997,
+    "documents": 21
+   },
+   {
+    "year": 1998,
+    "documents": 32
+   },
+   {
+    "year": 1999,
+    "documents": 41
+   },
+   {
+    "year": 2000,
+    "documents": 94
+   },
+   {
+    "year": 2001,
+    "documents": 816
+   },
+   {
+    "year": 2002,
+    "documents": 2104
+   },
+   {
+    "year": 2003,
+    "documents": 1970
+   },
+   {
+    "year": 2004,
+    "documents": 2635
+   },
+   {
+    "year": 2005,
+    "documents": 3717
+   },
+   {
+    "year": 2006,
+    "documents": 4399
+   },
+   {
+    "year": 2007,
+    "documents": 10094
+   },
+   {
+    "year": 2008,
+    "documents": 19264
+   },
+   {
+    "year": 2009,
+    "documents": 70542
+   },
+   {
+    "year": 2010,
+    "documents": 145051
+   },
+   {
+    "year": 2011,
+    "documents": 88470
+   },
+   {
+    "year": 2012,
+    "documents": 148503
+   },
+   {
+    "year": 2013,
+    "documents": 915276
+   },
+   {
+    "year": 2014,
+    "documents": 4742239
+   },
+   {
+    "year": 2015,
+    "documents": 6970207
+   },
+   {
+    "year": 2016,
+    "documents": 8661722
+   },
+   {
+    "year": 2017,
+    "documents": 10966088
+   },
+   {
+    "year": 2018,
+    "documents": 6079240
+   },
+   {
+    "year": 2019,
+    "documents": 8260995
+   },
+   {
+    "year": 2020,
+    "documents": 17529159
+   },
+   {
+    "year": 2021,
+    "documents": 14613607
+   },
+   {
+    "year": 2022,
+    "documents": 9170637
+   },
+   {
+    "year": 2023,
+    "documents": 5913008
+   },
+   {
+    "year": 2024,
+    "documents": 3730048
+   },
+   {
+    "year": 2025,
+    "documents": 3710383
+   }
+  ],
+  "series": [
+   {
+    "article": {
+     "law": "民法典",
+     "art": 577,
+     "suf": 0,
+     "version": null,
+     "title": "民法典",
+     "effective": null,
+     "documents": 2266540,
+     "undated": 4238
+    },
+    "counts": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     100,
+     436711,
+     623590,
+     521684,
+     334883,
+     345334
+    ]
+   },
+   {
+    "article": {
+     "law": "合同法",
+     "art": 107,
+     "suf": 0,
+     "version": null,
+     "title": "合同法",
+     "effective": null,
+     "documents": 6019976,
+     "undated": 25912
+    },
+    "counts": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     5,
+     48,
+     47,
+     109,
+     134,
+     177,
+     467,
+     1106,
+     6283,
+     13776,
+     5779,
+     6766,
+     60507,
+     247997,
+     396770,
+     560096,
+     657174,
+     360470,
+     837154,
+     1484040,
+     868532,
+     326637,
+     109827,
+     33389,
+     16774
+    ]
+   }
+  ]
+ }
+}
