@@ -20,7 +20,8 @@ pub const OVERVIEW_HELP: &str = r#"lith — 刻律 Lithica 命令行工具（中
             show    <文书>   [选项]           打开文书（案号 / pkg/rid / case/<id> / 32位doc_id / 网页URL）
             related <文书>   [选项]           相关文书（同案的原审、再审等）
             similar (--text|--file|-) [选项]  按一段案情或上传的文件找类案
-            stats   [<检索式>] [选项]         命中文书的分布、高频法条、高频法院
+            stats   [<检索式>] [选项]         命中文书的分布（--by，含按月）、交叉统计（--cross prov,year）、
+                                              与另一检索式对比（--vs）、高频法条、高频法院
 
   lith law  search  <检索式> [选项]           条文检索（--whole 切到整部法规；--list-filters 查筛选项）
             show    <法规> [条号] [选项]      给条号读条文；不给条号读整部法规（--toc / --blocks / --full）
@@ -131,6 +132,10 @@ pub const AGENT_HELP: &str = r#"lith Agent 调用规范（面向 Claude Code / C
   - 按编号打开（`lith doc show 3`）和 `lith more` 依赖上一次的列表；没有终端的调用共用一份记录，
     同时运行多个任务时会互相覆盖，所以程序调用请直接用结果里的编号（`包/编号`、`case/…`）。
   - 找案：先 `lith doc stats '<检索式>' --by year,level,cites` 摸清全库分布与核心法条，再 `lith doc search` 取 Top N。
+  - 统计：`--by month` 按月分布；`--cross prov,year` 两个维度交叉；`--vs '<另一检索式>'` 并排对比占比。
+    这些都在服务端对全部命中计数，不受每次 50 条、每天 2,000 篇的限制。
+  - 抽样：`lith doc search '<检索式>' --sort random --seed 7 -n 50` 从全部命中里等概率抽取；
+    同一检索式、同一种子总是同一批，可用 `--offset` 或 `lith more` 续抽，换种子换一批。
   - 读案：先 `lith doc show <案号>`（输出不是终端时默认只给基本信息、本院认为、主文和引用法条），
           再按需 `--sec 查明`、`--para 0..10` 或 `--chars 4000..8000` 续读。
   - 查法：先 `lith law show 刑法 133之1 --at <裁判日>` 核对案发或裁判当时有效的文本

@@ -298,6 +298,7 @@ fn dispatch_doc_search(client: &Client, args: &[String], g: &GlobalArgs) -> Resu
     let mut sort = None;
     let mut group = None;
     let mut publication = None;
+    let mut seed = None;
     let mut limit = 10usize;
     let mut offset = 0usize;
     let mut pos = Vec::new();
@@ -312,7 +313,7 @@ fn dispatch_doc_search(client: &Client, args: &[String], g: &GlobalArgs) -> Resu
                 continue;
             }
             if a == "-h" || a == "--help" {
-                return Ok("用法：lith doc search <检索式> [选项]\n  --type <案例类型>   切到权威案例库（指导性案例|公报案例|参考案例|典型案例|其他资料|权威案例）\n  --counts            返回各案例类型命中计数\n  --sort <方式>       relevance|date_desc|date_asc|level_desc|typical\n  --group <模式>      batch（默认同批折叠）|none\n  --pub <范围>        published|withheld\n  -n, --limit <N>     返回条数（默认 10，最大 50）\n  --offset <N>        分页偏移".into());
+                return Ok("用法：lith doc search <检索式> [选项]\n  --type <案例类型>   切到权威案例库（指导性案例|公报案例|参考案例|典型案例|其他资料|权威案例）\n  --counts            返回各案例类型命中计数\n  --sort <方式>       relevance|date_desc|date_asc|level_desc|random|typical\n  --seed <N>          随机顺序的种子（配合 --sort random；同一检索式、同一种子总是同一批）\n  --group <模式>      batch（默认同批折叠）|none\n  --pub <范围>        published|withheld\n  -n, --limit <N>     返回条数（默认 10，最大 50）\n  --offset <N>        分页偏移".into());
             }
             if a == "--counts" {
                 counts = true;
@@ -326,6 +327,11 @@ fn dispatch_doc_search(client: &Client, args: &[String], g: &GlobalArgs) -> Resu
             }
             if let Some((v, step)) = opt_eq_or_next(args, i, "--sort")? {
                 sort = Some(v.to_string());
+                i += step;
+                continue;
+            }
+            if let Some((v, step)) = opt_eq_or_next(args, i, "--seed")? {
+                seed = Some(parse_usize(v, "--seed")?);
                 i += step;
                 continue;
             }
@@ -362,6 +368,7 @@ fn dispatch_doc_search(client: &Client, args: &[String], g: &GlobalArgs) -> Resu
         pos.push(a.clone());
         i += 1;
     }
+    let sort = with_seed(sort, seed)?;
     doc::run_doc_search(
         client,
         doc::DocSearchArgs {
@@ -589,10 +596,24 @@ fn dispatch_doc_similar(client: &Client, args: &[String], g: &GlobalArgs) -> Res
     doc::run_doc_similar(client, text.as_deref(), file.as_deref(), from_stdin, &g.out)
 }
 
+/// `--seed N` 并进排序方式：`random` → `random:N`；只给种子时按随机顺序
+fn with_seed(sort: Option<String>, seed: Option<usize>) -> Result<Option<String>> {
+    match (sort, seed) {
+        (s, None) => Ok(s),
+        (None, Some(n)) => Ok(Some(format!("random:{n}"))),
+        (Some(s), Some(n)) if s == "random" => Ok(Some(format!("random:{n}"))),
+        (Some(s), Some(_)) => Err(LithError::Usage(format!(
+            "--seed 只用于随机顺序（--sort random），不能与 --sort {s} 一起用"
+        ))),
+    }
+}
+
 fn dispatch_doc_stats(client: &Client, args: &[String], g: &GlobalArgs) -> Result<String> {
     let mut by = None;
+    let mut cross = None;
+    let mut vs = None;
     let mut publication = None;
-    let mut limit = 20usize;
+    let mut limit = None;
     let mut pos = Vec::new();
     let mut i = 0;
     let mut after_dd = false;
@@ -605,7 +626,17 @@ fn dispatch_doc_stats(client: &Client, args: &[String], g: &GlobalArgs) -> Resul
                 continue;
             }
             if a == "-h" || a == "--help" {
-                return Ok("用法：lith doc stats [<检索式>] [--by year,level,prov,city,county,type,proc,doctype,c1..c4,all | cites | courts] [-n <N>] [--pub published|withheld]".into());
+                return Ok("用法：lith doc stats [<检索式>] [选项]\n  --by <维度,...>      分布：year,month,level,prov,city,county,type,proc,doctype,c1..c4,all；或榜单 cites / courts\n  --cross <行>,<列>    两个维度的交叉统计，如 --cross prov,year\n  --vs <检索式>        与另一个检索式对比分布（配合 --by）\n  -n, --limit <N>      每个维度列出的项数（默认 20；交叉统计时行、列各取前 N 项，默认 12）\n  --pub <范围>         published|withheld".into());
+            }
+            if let Some((v, step)) = opt_eq_or_next(args, i, "--cross")? {
+                cross = Some(v.to_string());
+                i += step;
+                continue;
+            }
+            if let Some((v, step)) = opt_eq_or_next(args, i, "--vs")? {
+                vs = Some(v.to_string());
+                i += step;
+                continue;
             }
             if let Some((v, step)) = opt_eq_or_next(args, i, "--by")? {
                 by = Some(v.to_string());
@@ -622,7 +653,7 @@ fn dispatch_doc_stats(client: &Client, args: &[String], g: &GlobalArgs) -> Resul
             if let Some((v, step)) =
                 opt_eq_or_next(args, i, "-n")?.or(opt_eq_or_next(args, i, "--limit")?)
             {
-                limit = parse_usize(v, "--limit")?;
+                limit = Some(parse_usize(v, "--limit")?);
                 i += step;
                 continue;
             }
@@ -633,12 +664,36 @@ fn dispatch_doc_stats(client: &Client, args: &[String], g: &GlobalArgs) -> Resul
         pos.push(a.clone());
         i += 1;
     }
+    let query = pos.join(" ");
+    if let Some(cross) = cross {
+        if by.is_some() || vs.is_some() {
+            return Err(LithError::Usage("--cross 不能与 --by、--vs 一起用".into()));
+        }
+        return doc::run_doc_cross(
+            client,
+            &query,
+            &cross,
+            publication.as_deref(),
+            limit.unwrap_or(12),
+            &g.out,
+        );
+    }
+    if let Some(vs) = vs {
+        return doc::run_doc_compare(
+            client,
+            [&query, &vs],
+            by.as_deref(),
+            publication.as_deref(),
+            limit.unwrap_or(20),
+            &g.out,
+        );
+    }
     doc::run_doc_stats(
         client,
-        &pos.join(" "),
+        &query,
         by.as_deref(),
         publication.as_deref(),
-        limit,
+        limit.unwrap_or(20),
         &g.out,
     )
 }

@@ -5,12 +5,12 @@ use crate::parse::{
 };
 use crate::project::{FieldSpec, OutputOptions};
 use crate::render::{
-    Mode, case_hit, clip, doc_hit, doc_title, emit, facet_blocks, known, mode, one_line, opt_str,
-    plain_terms, rid_of, shell_quote, sort_label, str_or,
+    Mode, case_hit, clip, doc_hit, doc_title, emit, facet_blocks, facet_dim_name, known, mode,
+    one_line, opt_str, plain_terms, rid_of, shell_quote, sort_label, str_or,
 };
 use crate::slice::{apply_doc_slice, char_len, deduplicated_cites, slice_chars};
 use crate::term::{Rich, Style, str_width};
-use crate::view::{Block, DistRow, Hit, Para, ParaKind, Table, Tag, View, fmt_ms, fmt_n};
+use crate::view::{Align, Block, DistRow, Hit, Para, ParaKind, Table, Tag, View, fmt_ms, fmt_n};
 use serde_json::{Value, json};
 use std::io::{IsTerminal, Read};
 use std::path::Path;
@@ -871,6 +871,311 @@ pub fn run_doc_stats(
     )
 }
 
+pub const DOC_STATS_CROSS_SPEC: FieldSpec = FieldSpec {
+    command: "doc stats --cross",
+    top_fields: &["took_ms", "total", "publication", "rows", "cols", "cells"],
+    item_key: None,
+    item_fields: &[],
+    computed_fields: &[],
+};
+
+pub const DOC_STATS_COMPARE_SPEC: FieldSpec = FieldSpec {
+    command: "doc stats --vs",
+    top_fields: &["queries", "results"],
+    item_key: Some("results"),
+    item_fields: &["took_ms", "total", "publication", "facets"],
+    computed_fields: &[],
+};
+
+/// 两个维度的交叉统计：`/facets/cross`
+pub fn run_doc_cross(
+    client: &Client,
+    query: &str,
+    cross: &str,
+    publication: Option<&str>,
+    limit: usize,
+    opts: &OutputOptions,
+) -> Result<String> {
+    if opts.list_fields {
+        return Ok(DOC_STATS_CROSS_SPEC.format_list());
+    }
+    let dims = map_facet_dims(cross)?;
+    let dims: Vec<&str> = dims.split(',').collect();
+    let [rows, cols] = dims[..] else {
+        return Err(LithError::Usage(
+            "--cross 要给两个不同的维度，如 --cross prov,year".into(),
+        ));
+    };
+    let mut params = vec![
+        ("q", query.trim().to_string()),
+        ("rows", rows.to_string()),
+        ("cols", cols.to_string()),
+        ("limit", limit.clamp(1, 200).to_string()),
+    ];
+    if let Some(p) = publication {
+        params.push(("publication", p.to_string()));
+    }
+    let val = client.get_json("/facets/cross", &params)?;
+    emit(&val, &DOC_STATS_CROSS_SPEC, opts, render_cross, None)
+}
+
+/// 两个检索式的分布对比：各发一次 `/facets`，按维度并排
+pub fn run_doc_compare(
+    client: &Client,
+    queries: [&str; 2],
+    by: Option<&str>,
+    publication: Option<&str>,
+    limit: usize,
+    opts: &OutputOptions,
+) -> Result<String> {
+    if opts.list_fields {
+        return Ok(DOC_STATS_COMPARE_SPEC.format_list());
+    }
+    let mode = by
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("year,level,doctype,c1");
+    if ["cites", "citations", "courts"]
+        .iter()
+        .any(|m| mode.eq_ignore_ascii_case(m))
+    {
+        return Err(LithError::Usage(
+            "--vs 只对比分布（--by 年份、地区、案由等维度），不对比高频法条和法院".into(),
+        ));
+    }
+    let dims = map_facet_dims(mode)?;
+    let mut results = Vec::with_capacity(2);
+    for q in queries {
+        let mut params = vec![("q", q.trim().to_string()), ("dims", dims.clone())];
+        if let Some(p) = publication {
+            params.push(("publication", p.to_string()));
+        }
+        results.push(client.get_json("/facets", &params)?);
+    }
+    let val = serde_json::json!({ "queries": queries, "results": results });
+    emit(
+        &val,
+        &DOC_STATS_COMPARE_SPEC,
+        opts,
+        |v| render_compare(v, limit),
+        None,
+    )
+}
+
+/// 篇数占比，保留一位小数
+fn pct(n: u64, total: u64) -> String {
+    if total == 0 {
+        return "—".into();
+    }
+    format!("{:.1}%", n as f64 * 100.0 / total as f64)
+}
+
+fn axis_values(v: &Value) -> Vec<(String, u64)> {
+    v["values"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or(&[])
+        .iter()
+        .map(|x| {
+            let name = str_or(x, "name", "");
+            let name = if name == "未知" {
+                "不详".to_string()
+            } else {
+                name.replace('|', " ")
+            };
+            (name, x["count"].as_u64().unwrap_or(0))
+        })
+        .collect()
+}
+
+fn render_cross(v: &Value) -> View {
+    let mut view = View::new();
+    let total = v["total"].as_u64().unwrap_or(0);
+    let (rdim, cdim) = (str_or(&v["rows"], "dim", ""), str_or(&v["cols"], "dim", ""));
+    view.title(
+        format!("{} × {}", facet_dim_name(rdim), facet_dim_name(cdim)),
+        None,
+    );
+    let mut meta = vec![format!("共 {} 篇文书", fmt_n(total))];
+    if let Some(w) = v["publication"]["withheld"].as_u64().filter(|n| *n > 0) {
+        meta.push(format!("其中正文未公开 {} 篇", fmt_n(w)));
+    }
+    meta.push(fmt_ms(v["took_ms"].as_f64().unwrap_or(0.0)));
+    view.meta(meta);
+    let rows = axis_values(&v["rows"]);
+    let cols = axis_values(&v["cols"]);
+    let mut head = vec![facet_dim_name(rdim).to_string(), "合计".into()];
+    head.extend(cols.iter().map(|(n, _)| n.clone()));
+    let mut align = vec![Align::Left];
+    align.extend(std::iter::repeat_n(Align::Right, cols.len() + 1));
+    let num = |n: u64| Rich::from(fmt_n(n));
+    let mut table_rows = Vec::with_capacity(rows.len() + 1);
+    let mut all = vec![Rich::styled("全部", Style::Dim), num(total)];
+    all.extend(cols.iter().map(|(_, n)| num(*n)));
+    table_rows.push(all);
+    let cells = v["cells"].as_array().map(Vec::as_slice).unwrap_or(&[]);
+    for ((name, n), row) in rows.iter().zip(cells) {
+        let mut r = vec![Rich::from(name.clone()), num(*n)];
+        r.extend(
+            row.as_array()
+                .map(Vec::as_slice)
+                .unwrap_or(&[])
+                .iter()
+                .map(|c| num(c.as_u64().unwrap_or(0))),
+        );
+        table_rows.push(r);
+    }
+    view.push(Block::Table(Table {
+        head,
+        align,
+        rows: table_rows,
+    }));
+    let size = |a: &Value| a["size"].as_u64().unwrap_or(0);
+    let mut notes = Vec::new();
+    if rows.len() < size(&v["rows"]) as usize || cols.len() < size(&v["cols"]) as usize {
+        notes.push(format!(
+            "行列出篇数最多的 {} 项（共 {} 项），列列出 {} 项（共 {} 项）；用 -n 调整。",
+            rows.len(),
+            fmt_n(size(&v["rows"])),
+            cols.len(),
+            fmt_n(size(&v["cols"]))
+        ));
+    }
+    let dims = [rdim, cdim];
+    let mut overlap = Vec::new();
+    if dims.iter().any(|d| d.starts_with("f_c")) {
+        overlap.push("一篇文书可能有几个案由");
+    }
+    if dims.contains(&"f_level") {
+        overlap.push("专门法院同时计入实际层级和“专门”");
+    }
+    if !overlap.is_empty() {
+        notes.push(format!(
+            "{}，所以各格相加可能大于合计。",
+            overlap.join("，")
+        ));
+    }
+    if !notes.is_empty() {
+        view.note(Rich::styled(notes.join(""), Style::Dim));
+    }
+    view
+}
+
+fn render_compare(v: &Value, top_n: usize) -> View {
+    let mut view = View::new();
+    let queries: Vec<&str> = v["queries"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or(&[])
+        .iter()
+        .map(|q| q.as_str().unwrap_or(""))
+        .collect();
+    let results = v["results"].as_array().map(Vec::as_slice).unwrap_or(&[]);
+    let show_q = |q: &str| {
+        if q.trim().is_empty() {
+            "全部文书".to_string()
+        } else {
+            q.to_string()
+        }
+    };
+    view.title("分布对比", None);
+    let totals: Vec<u64> = results
+        .iter()
+        .map(|r| r["total"].as_u64().unwrap_or(0))
+        .collect();
+    view.push(Block::Fields(
+        queries
+            .iter()
+            .zip(&totals)
+            .enumerate()
+            .map(|(i, (q, n))| {
+                (
+                    if i == 0 { "检索一" } else { "检索二" }.to_string(),
+                    Rich::from(format!("{}（{} 篇）", show_q(q), fmt_n(*n))),
+                )
+            })
+            .collect(),
+    ));
+    let (Some(a), Some(b)) = (results.first(), results.get(1)) else {
+        return view;
+    };
+    let facets = |r: &Value| r["facets"].as_array().cloned().unwrap_or_default();
+    let (fa, fb) = (facets(a), facets(b));
+    for f in &fa {
+        let dim = str_or(f, "dim", "");
+        let other = fb
+            .iter()
+            .find(|x| str_or(x, "dim", "") == dim)
+            .cloned()
+            .unwrap_or(Value::Null);
+        let (va, vb) = (axis_values(f), axis_values(&other));
+        let mut names: Vec<String> = va.iter().chain(&vb).map(|(n, _)| n.clone()).collect();
+        names.sort();
+        names.dedup();
+        let get = |vals: &[(String, u64)], n: &str| {
+            vals.iter().find(|(x, _)| x == n).map_or(0, |(_, c)| *c)
+        };
+        let share = |c: u64, t: u64| if t == 0 { 0.0 } else { c as f64 / t as f64 };
+        let time = dim == "f_year" || dim == "f_month";
+        if !time {
+            // 两边占比之和从大到小，取前 top_n 项
+            names.sort_by(|x, y| {
+                let s = |n: &str| share(get(&va, n), totals[0]) + share(get(&vb, n), totals[1]);
+                s(y).total_cmp(&s(x)).then(x.cmp(y))
+            });
+        }
+        let n_items = names.len();
+        if !time {
+            names.truncate(top_n.max(1));
+        }
+        let rows = names
+            .iter()
+            .map(|n| {
+                let (ca, cb) = (get(&va, n), get(&vb, n));
+                vec![
+                    Rich::from(n.clone()),
+                    Rich::from(fmt_n(ca)),
+                    Rich::styled(pct(ca, totals[0]), Style::Dim),
+                    Rich::from(fmt_n(cb)),
+                    Rich::styled(pct(cb, totals[1]), Style::Dim),
+                ]
+            })
+            .collect();
+        view.heading(
+            facet_dim_name(dim),
+            Some(format!("{} 项", fmt_n(n_items as u64))),
+        );
+        view.push(Block::Table(Table {
+            head: vec![
+                String::new(),
+                "检索一".into(),
+                "占比".into(),
+                "检索二".into(),
+                "占比".into(),
+            ],
+            align: vec![
+                Align::Left,
+                Align::Right,
+                Align::Right,
+                Align::Right,
+                Align::Right,
+            ],
+            rows,
+        }));
+        if names.len() < n_items {
+            view.note(Rich::styled(
+                format!(
+                    "按两边占比之和列出前 {} 项，其余 {} 项未列出。",
+                    names.len(),
+                    fmt_n((n_items - names.len()) as u64)
+                ),
+                Style::Dim,
+            ));
+        }
+    }
+    view
+}
+
 pub fn map_facet_dims(raw: &str) -> Result<String> {
     if raw.eq_ignore_ascii_case("all") {
         return Ok(
@@ -886,6 +1191,7 @@ pub fn map_facet_dims(raw: &str) -> Result<String> {
         }
         let mapped = match p.to_ascii_lowercase().as_str() {
             "year" | "f_year" | "年份" => "f_year",
+            "month" | "f_month" | "月份" => "f_month",
             "prov" | "province" | "f_prov" | "省份" => "f_prov",
             "city" | "f_city" | "地市" => "f_city",
             "county" | "f_county" | "区县" => "f_county",
@@ -899,7 +1205,7 @@ pub fn map_facet_dims(raw: &str) -> Result<String> {
             "c4" | "f_c4" | "四级案由" => "f_c4",
             _ => {
                 return Err(LithError::Usage(format!(
-                    "未知统计维度“{p}”；可用维度：year,level,prov,city,county,type,proc,doctype,c1,c2,c3,c4,all，或榜单 cites / courts"
+                    "未知统计维度“{p}”；可用维度：year,month,level,prov,city,county,type,proc,doctype,c1,c2,c3,c4,all，或榜单 cites / courts"
                 )));
             }
         };
@@ -921,7 +1227,7 @@ fn render_doc_search(v: &Value, next: Option<&str>) -> View {
     let total = v["total"].as_u64().unwrap_or(0);
     let offset = v["offset"].as_u64().unwrap_or(0) as usize;
     view.title(format!("共 {} 篇文书", fmt_n(total)), None);
-    let mut meta = vec![sort_label(str_or(v, "sort", "relevance")).to_string()];
+    let mut meta = vec![sort_label(str_or(v, "sort", "relevance"))];
     if v.get("grouping").is_some_and(|g| !g.is_null()) {
         meta.push("同一批案件合并显示".into());
     }

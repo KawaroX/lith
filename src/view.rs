@@ -470,7 +470,7 @@ fn tty_para(p: &Para, read: usize, out: &mut Vec<Rich>) {
 }
 
 fn tty_table(t: &Table, w: usize, out: &mut Vec<Rich>) {
-    let ncol = t
+    let mut ncol = t
         .head
         .len()
         .max(t.rows.iter().map(Vec::len).max().unwrap_or(0));
@@ -486,15 +486,27 @@ fn tty_table(t: &Table, w: usize, out: &mut Vec<Rich>) {
             widths[i] = widths[i].max(c.width());
         }
     }
-    // 太宽时压缩最宽的一列（截断，末尾加“…”）
     let gap = 2;
-    let total = MARGIN + widths.iter().sum::<usize>() + gap * (ncol - 1);
-    if total > w {
-        let (wi, _) = widths.iter().enumerate().max_by_key(|(_, x)| **x).unwrap();
-        let over = total - w;
+    let align = |i: usize| t.align.get(i).copied().unwrap_or(Align::Left);
+    let total =
+        |widths: &[usize], n: usize| MARGIN + widths[..n].iter().sum::<usize>() + gap * (n - 1);
+    // 数字表（除第一列外都右对齐，如交叉统计）太宽时从右边去掉几列，不截断行名
+    let full = ncol;
+    if total(&widths, ncol) > w && ncol > 3 && (1..ncol).all(|i| align(i) == Align::Right) {
+        while ncol > 3 && total(&widths, ncol) > w {
+            ncol -= 1;
+        }
+    }
+    // 仍然太宽时压缩最宽的一列（截断，末尾加“…”）
+    if total(&widths, ncol) > w {
+        let over = total(&widths, ncol) - w;
+        let (wi, _) = widths[..ncol]
+            .iter()
+            .enumerate()
+            .max_by_key(|(_, x)| **x)
+            .unwrap();
         widths[wi] = widths[wi].saturating_sub(over).max(6);
     }
-    let align = |i: usize| t.align.get(i).copied().unwrap_or(Align::Left);
     let cell = |r: &mut Rich, c: &Rich, i: usize, last: bool| {
         let c = c.truncate(widths[i]);
         let space = widths[i] - c.width();
@@ -513,7 +525,7 @@ fn tty_table(t: &Table, w: usize, out: &mut Vec<Rich>) {
     };
     if t.head.iter().any(|h| !h.is_empty()) {
         let mut r = Rich::from(pad(MARGIN));
-        for (i, h) in t.head.iter().enumerate() {
+        for (i, h) in t.head.iter().enumerate().take(ncol) {
             cell(
                 &mut r,
                 &Rich::styled(h.clone(), Style::Dim),
@@ -529,6 +541,17 @@ fn tty_table(t: &Table, w: usize, out: &mut Vec<Rich>) {
             let empty = Rich::new();
             cell(&mut r, row.get(i).unwrap_or(&empty), i, i + 1 == ncol);
         }
+        out.push(r);
+    }
+    if ncol < full {
+        let mut r = Rich::from(pad(MARGIN));
+        r.push(
+            format!(
+                "终端宽度只够显示前 {ncol} 列，右边还有 {} 列；加 --plain 看完整的表格。",
+                full - ncol
+            ),
+            Style::Dim,
+        );
         out.push(r);
     }
 }
@@ -739,6 +762,32 @@ pub fn fmt_ms(ms: f64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 数字表太宽时从右边去掉几列并说明，行名不截断；表格里有文字列时仍压缩最宽的一列
+    #[test]
+    fn wide_numeric_table_drops_right_columns() {
+        let mut head = vec!["地区".to_string(), "合计".to_string()];
+        head.extend((2000..2020).map(|y| y.to_string()));
+        let mut row = vec![Rich::from("广东省 广州市 天河区"), Rich::from("12,345")];
+        row.extend((0..20).map(|_| Rich::from("1,234")));
+        let mut align = vec![Align::Left];
+        align.extend(std::iter::repeat_n(Align::Right, 21));
+        let mut v = View::new();
+        v.push(Block::Table(Table {
+            head,
+            align,
+            rows: vec![row],
+        }));
+        let t = Term {
+            width: 80,
+            height: 40,
+            color: false,
+        };
+        let out = v.render_tty(&t);
+        assert!(out.contains("广东省 广州市 天河区"), "{out}");
+        assert!(out.contains("终端宽度只够显示前"), "{out}");
+        assert!(out.lines().all(|l| str_width(l) <= 80), "{out}");
+    }
 
     fn sample() -> View {
         let mut v = View::new();

@@ -171,7 +171,30 @@ fn route_mock(method: &str, target: &str, raw_req: &str) -> (u16, Value) {
         }
         ("GET", "/api/doc/2024/2453205/related") => (200, fx("related.json")),
         ("POST", "/api/search/similar") => (200, fx("similar.json")),
-        ("GET", "/api/facets") => (200, fx("facets.json")),
+        ("GET", "/api/facets") => {
+            // 对比用：按检索式给不同的总数
+            let mut v = fx("facets.json");
+            if q("q").as_deref() == Some("套路贷") {
+                v["total"] = json!(200);
+            }
+            (200, v)
+        }
+        ("GET", "/api/facets/cross") => (
+            200,
+            json!({
+                "took_ms": 3.0,
+                "total": 100,
+                "rows": {"dim": q("rows"), "size": 3, "values": [
+                    {"id": 19, "name": "广东省", "count": 60},
+                    {"id": 10, "name": "河南省", "count": 30}
+                ]},
+                "cols": {"dim": q("cols"), "size": 2, "values": [
+                    {"id": 2020, "name": "2020", "count": 55},
+                    {"id": 2021, "name": "2021", "count": 45}
+                ]},
+                "cells": [[40, 20], [10, 20]]
+            }),
+        ),
         ("GET", "/api/stats/citations") => (200, fx("stats_citations.json")),
         ("GET", "/api/stats/courts") => (200, fx("stats_courts.json")),
         ("GET", "/api/law/search") => (200, fx("law_search.json")),
@@ -748,6 +771,98 @@ fn binary_numbered_results_and_more() {
         .output()
         .unwrap();
     assert_eq!(out.status.code(), Some(2));
+
+    let _ = std::fs::remove_dir_all(&cache);
+}
+
+#[test]
+fn stats_cross_compare_and_random_sampling() {
+    let srv = MockServer::start();
+    let cache = std::env::temp_dir().join(format!("lith-e2e-stats-{}", std::process::id()));
+    let bin = env!("CARGO_BIN_EXE_lith");
+    let run_bin = |args: &[&str]| {
+        let out = std::process::Command::new(bin)
+            .env("LITH_CACHE_DIR", &cache)
+            .env("LITH_API_BASE", &srv.base_url)
+            .env_remove("LITH_TOKEN")
+            .args(args)
+            .output()
+            .unwrap();
+        (
+            out.status.code(),
+            String::from_utf8_lossy(&out.stdout).to_string(),
+            String::from_utf8_lossy(&out.stderr).to_string(),
+        )
+    };
+
+    // 交叉统计：维度名照中文、英文映射，表格带合计行，并说明没列全
+    let (code, out, err) = run_bin(&["doc", "stats", "砍头息", "--cross", "省份,year", "-n", "2"]);
+    assert_eq!(code, Some(0), "{err}");
+    assert!(out.starts_with("# 省份 × 裁判年份"), "{out}");
+    assert!(out.contains("| 省份 | 合计 | 2020 | 2021 |"), "{out}");
+    assert!(out.contains("| 全部 | 100 | 55 | 45 |"), "{out}");
+    assert!(out.contains("| 广东省 | 60 | 40 | 20 |"), "{out}");
+    assert!(out.contains("共 3 项"), "{out}");
+    let (code, out, _) = run_bin(&[
+        "doc",
+        "stats",
+        "砍头息",
+        "--cross",
+        "prov,year",
+        "--json=cells",
+    ]);
+    assert_eq!(code, Some(0));
+    let v: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(v["cells"][1][1], 20);
+    let (code, _, err) = run_bin(&["doc", "stats", "砍头息", "--cross", "prov"]);
+    assert_eq!(code, Some(2), "{err}");
+    let (code, _, err) = run_bin(&[
+        "doc",
+        "stats",
+        "砍头息",
+        "--cross",
+        "prov,year",
+        "--by",
+        "level",
+    ]);
+    assert_eq!(code, Some(2), "{err}");
+
+    // 对比两个检索式：每个检索式各给总数，各维度并排列出占比
+    let (code, out, err) = run_bin(&["doc", "stats", "砍头息", "--vs", "套路贷", "--by", "year"]);
+    assert_eq!(code, Some(0), "{err}");
+    assert!(out.contains("检索一：砍头息（"), "{out}");
+    assert!(out.contains("检索二：套路贷（200 篇）"), "{out}");
+    assert!(
+        out.contains("|  | 检索一 | 占比 | 检索二 | 占比 |"),
+        "{out}"
+    );
+    let (code, out, _) = run_bin(&["doc", "stats", "砍头息", "--vs", "套路贷", "--json=queries"]);
+    assert_eq!(code, Some(0));
+    let v: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(v["queries"], json!(["砍头息", "套路贷"]));
+    let (code, _, err) = run_bin(&["doc", "stats", "砍头息", "--vs", "套路贷", "--by", "cites"]);
+    assert_eq!(code, Some(2), "{err}");
+
+    // 随机抽样：--seed 并进排序方式；与别的排序一起用时报错
+    let (code, out, err) = run_bin(&["doc", "search", "砍头息", "--seed", "7", "--json=sort"]);
+    assert_eq!(code, Some(0), "{err}");
+    assert_eq!(
+        serde_json::from_str::<Value>(&out).unwrap()["sort"],
+        "random:7"
+    );
+    let (code, out, _) = run_bin(&["doc", "search", "砍头息", "--sort", "random", "--seed", "9"]);
+    assert_eq!(code, Some(0));
+    assert!(out.contains("随机顺序（种子 9）"), "{out}");
+    let (code, _, err) = run_bin(&[
+        "doc",
+        "search",
+        "砍头息",
+        "--sort",
+        "date_desc",
+        "--seed",
+        "9",
+    ]);
+    assert_eq!(code, Some(2), "{err}");
 
     let _ = std::fs::remove_dir_all(&cache);
 }

@@ -115,14 +115,19 @@ pub fn status_tag(status: &str) -> Option<Tag> {
 }
 
 /// 排序方式的中文说明
-pub fn sort_label(sort: &str) -> &'static str {
+pub fn sort_label(sort: &str) -> String {
+    if let Some(seed) = sort.strip_prefix("random:") {
+        return format!("随机顺序（种子 {seed}）");
+    }
     match sort {
         "date_desc" => "按裁判日期从新到旧",
         "date_asc" => "按裁判日期从旧到新",
         "level_desc" => "按法院层级从高到低",
         "typical" => "典型文书优先",
+        "random" => "随机顺序",
         _ => "按相关度",
     }
+    .into()
 }
 
 /// 文书类结果的标题
@@ -425,11 +430,12 @@ pub fn facet_dim_name(dim: &str) -> &str {
         "f_c2" => "二级案由",
         "f_c3" => "三级案由",
         "f_c4" => "四级案由",
+        "f_month" => "月份",
         other => other,
     }
 }
 
-/// 把 `/facets` 的各维度排成分布。年份按时间顺序全部列出，其余维度取前 `top_n` 项
+/// 把 `/facets` 的各维度排成分布。年份、月份按时间顺序全部列出，其余维度取前 `top_n` 项
 pub fn facet_blocks(view: &mut View, v: &Value, top_n: usize) {
     let total = v["total"].as_u64().unwrap_or(0);
     for f in v["facets"].as_array().map(Vec::as_slice).unwrap_or(&[]) {
@@ -451,7 +457,7 @@ pub fn facet_blocks(view: &mut View, v: &Value, top_n: usize) {
             .filter(|(_, c)| *c > 0)
             .collect();
         let n_items = vals.len();
-        let shown = if dim == "f_year" {
+        let shown = if dim == "f_year" || dim == "f_month" {
             vals.sort_by(|a, b| a.0.cmp(&b.0));
             n_items
         } else {

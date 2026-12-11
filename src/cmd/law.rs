@@ -1482,7 +1482,7 @@ fn render_law_docs(v: &Value, next: Option<&str>) -> View {
         format!("共 {} 篇", fmt_n(total)),
         role.to_string(),
         scope.to_string(),
-        sort_label(str_or(v, "sort", "relevance")).to_string(),
+        sort_label(str_or(v, "sort", "relevance")),
     ]);
     if let Some(n) = opt_str(v, "note") {
         view.note(Rich::styled(n.to_string(), Style::Dim));

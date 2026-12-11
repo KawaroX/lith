@@ -58,6 +58,9 @@ lith doc show '（2020）桂民申6635号' --sec 本院认为,主文
 lith doc show '（2020）桂民申6635号' --sec 本院认为 --fields selected_text --raw
 lith doc show '（2020）桂民申6635号' --cites
 
+# 随机抽样：从全部命中里等概率抽取，同一种子总是同一批
+lith doc search 砍头息 --sort random --seed 7 -n 50
+
 # 按编号打开上一次列出的结果；看下一页
 lith doc search 砍头息 --sort date_desc
 lith doc show 3                    # 第 3 条
@@ -68,8 +71,11 @@ lith more                          # 下一页，检索式和选项不变
 lith doc search 醉酒驾驶 --type 指导性案例 --counts
 lith doc show case/指导案例271号
 
-# 命中文书的分布、高频法条与高频法院
+# 命中文书的分布、交叉统计、两个检索式对比、高频法条与高频法院（都对全部命中计数）
 lith doc stats '本院认为:"砍头息"' --by year,level,prov
+lith doc stats '砍头息 日期:2024' --by month
+lith doc stats 砍头息 --cross prov,year
+lith doc stats 砍头息 --vs 套路贷 --by level,c1
 lith doc stats '案由:民间借贷纠纷' --by cites
 lith doc stats '案由:民间借贷纠纷' --by courts
 
