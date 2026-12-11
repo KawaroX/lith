@@ -39,6 +39,15 @@ pub fn mode(opts: &OutputOptions) -> Mode {
 }
 
 /// 统一输出：结构化走字段投影；文字输出由 `build` 描述结构，再按去向排版。
+/// 文书编号：直连检索服务时是整数，经试用站网关是 13 位编码，一律当作文本处理
+pub fn rid_of(v: &Value) -> String {
+    match v {
+        Value::Number(n) => n.to_string(),
+        Value::String(s) => s.clone(),
+        _ => String::new(),
+    }
+}
+
 pub fn emit(
     value: &Value,
     spec: &FieldSpec,
@@ -50,6 +59,7 @@ pub fn emit(
         Mode::Data => render_projected(value, spec, opts),
         Mode::Human => {
             let view = build(value);
+            crate::history::record(&view);
             HUMAN_OUTPUT.store(true, Ordering::Relaxed);
             let text = view.render_tty(&Term::detect());
             Ok(match opts.max_chars {
@@ -59,6 +69,7 @@ pub fn emit(
         }
         Mode::Text => {
             let view = build(value);
+            crate::history::record(&view);
             let text = view.render_md();
             let budget = if opts.no_truncate {
                 None
@@ -347,7 +358,7 @@ pub fn one_line(s: &str) -> String {
 /// 裁判文书检索结果的一条
 pub fn doc_hit(h: &Value, n: usize) -> Hit {
     let pkg = str_or(h, "pkg", "");
-    let rid = h["rid"].as_u64().unwrap_or(0);
+    let rid = rid_of(&h["rid"]);
     let meta = ["case_no", "court", "judge_date"]
         .iter()
         .filter_map(|k| known(h, k).map(String::from))
@@ -384,13 +395,7 @@ pub fn case_hit(h: &Value, n: usize, terms: &[String]) -> Hit {
         let ids: Vec<String> = js
             .iter()
             .take(3)
-            .map(|j| {
-                format!(
-                    "{}/{}",
-                    str_or(j, "pkg", ""),
-                    j["rid"].as_u64().unwrap_or(0)
-                )
-            })
+            .map(|j| format!("{}/{}", str_or(j, "pkg", ""), rid_of(&j["rid"])))
             .collect();
         extra.push(format!("对应裁判文书 {}", ids.join("、")));
     }

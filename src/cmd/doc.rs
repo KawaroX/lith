@@ -6,7 +6,7 @@ use crate::parse::{
 use crate::project::{FieldSpec, OutputOptions};
 use crate::render::{
     Mode, case_hit, clip, doc_hit, doc_title, emit, facet_blocks, known, mode, one_line, opt_str,
-    plain_terms, shell_quote, sort_label, str_or,
+    plain_terms, rid_of, shell_quote, sort_label, str_or,
 };
 use crate::slice::{apply_doc_slice, char_len, deduplicated_cites, slice_chars};
 use crate::term::{Rich, Style, str_width};
@@ -290,7 +290,7 @@ pub fn run_doc_search(
     if let Some(arr) = val.get_mut("hits").and_then(|v| v.as_array_mut()) {
         for h in arr {
             let pkg = h.get("pkg").and_then(|x| x.as_str()).unwrap_or("");
-            let rid = h.get("rid").and_then(|x| x.as_u64()).unwrap_or(0);
+            let rid = rid_of(&h["rid"]);
             if !pkg.is_empty() {
                 let url = client.cfg.web_url(&format!("doc/{pkg}/{rid}"));
                 if let Some(obj) = h.as_object_mut() {
@@ -308,12 +308,19 @@ pub fn run_doc_search(
             .unwrap_or(0) as usize;
         let shown = val["hits"].as_array().map(|a| a.len()).unwrap_or(0);
         let next_off = args.offset + shown;
+        crate::history::set_next_offset((next_off < total && shown > 0).then_some(next_off));
         if next_off < total && shown > 0 {
-            Some(format!(
-                "lith doc search {} --offset {next_off} -n {}",
-                shell_quote(q),
-                args.limit
-            ))
+            let mut cmd = format!("lith doc search {}", shell_quote(q));
+            if let Some(s) = &args.sort {
+                cmd.push_str(&format!(" --sort {s}"));
+            }
+            if group != "batch" {
+                cmd.push_str(&format!(" --group {group}"));
+            }
+            if let Some(p) = &args.publication {
+                cmd.push_str(&format!(" --pub {p}"));
+            }
+            Some(format!("{cmd} --offset {next_off} -n {}", args.limit))
         } else {
             None
         }
@@ -371,6 +378,7 @@ fn run_case_search(client: &Client, args: DocSearchArgs, opts: &OutputOptions) -
     }
 
     let mut val = client.get_json("/cases/search", &params)?;
+    crate::history::note_page(&val, args.offset);
     if let Some(obj) = val.as_object_mut() {
         obj.insert("ignored_filters".into(), json!(ignored));
     }
@@ -556,7 +564,7 @@ fn enrich_lookup_urls(client: &Client, lk: &mut Value) {
     if let Some(arr) = lk.get_mut("matches").and_then(|v| v.as_array_mut()) {
         for m in arr {
             let pkg = m.get("pkg").and_then(|v| v.as_str()).unwrap_or("");
-            let rid = m.get("rid").and_then(|v| v.as_u64()).unwrap_or(0);
+            let rid = rid_of(&m["rid"]);
             if !pkg.is_empty() {
                 let url = client.cfg.web_url(&format!("doc/{pkg}/{rid}"));
                 if let Some(obj) = m.as_object_mut() {
@@ -568,7 +576,7 @@ fn enrich_lookup_urls(client: &Client, lk: &mut Value) {
 }
 
 /// 命中 1 篇则直接返回 `(pkg, rid)`；命中多篇绝不盲选，打印完整候选列表并返回退出码 5 (`Ambiguous`)
-fn resolve_unique_lookup(lk: &Value, query_label: &str) -> Result<(String, u64)> {
+fn resolve_unique_lookup(lk: &Value, query_label: &str) -> Result<(String, String)> {
     let matches = lk
         .get("matches")
         .and_then(|v| v.as_array())
@@ -579,7 +587,7 @@ fn resolve_unique_lookup(lk: &Value, query_label: &str) -> Result<(String, u64)>
     }
     if matches.len() == 1 {
         let pkg = matches[0]["pkg"].as_str().unwrap_or("").to_string();
-        let rid = matches[0]["rid"].as_u64().unwrap_or(0);
+        let rid = rid_of(&matches[0]["rid"]);
         return Ok((pkg, rid));
     }
     let mut msg = format!(
@@ -592,11 +600,7 @@ fn resolve_unique_lookup(lk: &Value, query_label: &str) -> Result<(String, u64)>
         msg.push_str(&format!("（{note}）\n"));
     }
     for m in &matches {
-        let id = format!(
-            "{}/{}",
-            str_or(m, "pkg", ""),
-            m["rid"].as_u64().unwrap_or(0)
-        );
+        let id = format!("{}/{}", str_or(m, "pkg", ""), rid_of(&m["rid"]));
         let mut parts = vec![doc_title(m)];
         parts.extend(
             ["court", "judge_date"]
@@ -611,7 +615,7 @@ fn resolve_unique_lookup(lk: &Value, query_label: &str) -> Result<(String, u64)>
     let first = format!(
         "{}/{}",
         str_or(&matches[0], "pkg", ""),
-        matches[0]["rid"].as_u64().unwrap_or(0)
+        rid_of(&matches[0]["rid"])
     );
     msg.push_str(&format!("例如：lith doc show {first}"));
     Err(LithError::Ambiguous(msg))
@@ -620,7 +624,7 @@ fn resolve_unique_lookup(lk: &Value, query_label: &str) -> Result<(String, u64)>
 fn open_judgment_doc(
     client: &Client,
     pkg: &str,
-    rid: u64,
+    rid: String,
     args: &DocShowArgs,
     opts: &OutputOptions,
 ) -> Result<String> {
@@ -704,7 +708,7 @@ pub fn run_doc_related(
     if let Some(arr) = val.get_mut("hits").and_then(|v| v.as_array_mut()) {
         for h in arr {
             let p = h.get("pkg").and_then(|x| x.as_str()).unwrap_or("");
-            let r = h.get("rid").and_then(|x| x.as_u64()).unwrap_or(0);
+            let r = rid_of(&h["rid"]);
             if !p.is_empty() {
                 let url = client.cfg.web_url(&format!("doc/{p}/{r}"));
                 if let Some(obj) = h.as_object_mut() {
@@ -795,7 +799,7 @@ pub fn run_doc_similar(
     if let Some(arr) = val.get_mut("hits").and_then(|v| v.as_array_mut()) {
         for h in arr {
             let p = h.get("pkg").and_then(|x| x.as_str()).unwrap_or("");
-            let r = h.get("rid").and_then(|x| x.as_u64()).unwrap_or(0);
+            let r = rid_of(&h["rid"]);
             if !p.is_empty() {
                 let url = client.cfg.web_url(&format!("doc/{p}/{r}"));
                 if let Some(obj) = h.as_object_mut() {
@@ -951,13 +955,7 @@ fn render_doc_search(v: &Value, next: Option<&str>) -> View {
                         .unwrap_or(&[])
                         .iter()
                         .take(3)
-                        .map(|m| {
-                            format!(
-                                "{}/{}",
-                                str_or(m, "pkg", ""),
-                                m["rid"].as_u64().unwrap_or(0)
-                            )
-                        })
+                        .map(|m| format!("{}/{}", str_or(m, "pkg", ""), rid_of(&m["rid"])))
                         .collect();
                     let mut s = format!("同一批案件另有 {} 篇", size - 1);
                     if !ids.is_empty() {
@@ -1109,11 +1107,7 @@ fn cite_table(cites: &[Value], max: usize) -> Table {
 /// 打开一篇裁判文书
 fn render_judgment(v: &Value, show_cites: bool, show_repairs: bool) -> View {
     let mut view = View::new();
-    let id = format!(
-        "{}/{}",
-        str_or(v, "pkg", ""),
-        v["rid"].as_u64().unwrap_or(0)
-    );
+    let id = format!("{}/{}", str_or(v, "pkg", ""), rid_of(&v["rid"]));
     let withheld = v["body_withheld"].as_bool() == Some(true);
     view.title(
         doc_title(v),
@@ -1479,11 +1473,7 @@ fn render_similar(v: &Value) -> View {
                 let cid = opt_str(h, "case_id");
                 let id = match cid {
                     Some(c) => format!("case/{c}"),
-                    None => format!(
-                        "{}/{}",
-                        str_or(h, "pkg", ""),
-                        h["rid"].as_u64().unwrap_or(0)
-                    ),
+                    None => format!("{}/{}", str_or(h, "pkg", ""), rid_of(&h["rid"])),
                 };
                 let meta = ["court", "date", "cause"]
                     .iter()

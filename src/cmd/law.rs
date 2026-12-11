@@ -7,7 +7,7 @@ use crate::parse::{
 };
 use crate::project::{FieldSpec, OutputOptions};
 use crate::render::{
-    doc_hit, emit, facet_blocks, mark_terms, one_line, opt_str, plain_terms, sort_label,
+    doc_hit, emit, facet_blocks, mark_terms, one_line, opt_str, plain_terms, rid_of, sort_label,
     status_tag, str_or,
 };
 use crate::term::{Rich, Style};
@@ -230,6 +230,7 @@ pub fn run_law_search(
             params.push(("regions", v.clone()));
         }
         let mut val = client.get_json("/law/documents/search", &params)?;
+        crate::history::note_page(&val, args.offset);
         if let Some(arr) = val.get_mut("hits").and_then(|v| v.as_array_mut()) {
             for h in arr {
                 let vid = h["document"]["version_id"].clone();
@@ -278,6 +279,7 @@ pub fn run_law_search(
         params.push(("all_versions", "1".into()));
     }
     let mut val = client.get_json("/law/search", &params)?;
+    crate::history::note_page(&val, args.offset);
     // 将常用条文字段平铺一份到 hit 上，方便 `--json=law_key,art,effective,text` 简写
     if let Some(arr) = val.get_mut("hits").and_then(|v| v.as_array_mut()) {
         for h in arr {
@@ -631,7 +633,7 @@ pub fn run_law_docs(client: &Client, args: LawDocsArgs, opts: &OutputOptions) ->
     if let Some(arr) = val.get_mut("hits").and_then(|v| v.as_array_mut()) {
         for h in arr {
             let pkg = h.get("pkg").and_then(|x| x.as_str()).unwrap_or("");
-            let rid = h.get("rid").and_then(|x| x.as_u64()).unwrap_or(0);
+            let rid = rid_of(&h["rid"]);
             if !pkg.is_empty() {
                 let url = client.cfg.web_url(&format!("doc/{pkg}/{rid}"));
                 if let Some(obj) = h.as_object_mut() {
@@ -644,6 +646,7 @@ pub fn run_law_docs(client: &Client, args: LawDocsArgs, opts: &OutputOptions) ->
         let total = val["total"].as_u64().unwrap_or(0) as usize;
         let shown = val["hits"].as_array().map(|a| a.len()).unwrap_or(0);
         let next_off = args.offset + shown;
+        crate::history::set_next_offset((shown > 0 && next_off < total).then_some(next_off));
         (shown > 0 && next_off < total).then(|| {
             format!(
                 "lith law docs {} --offset {next_off} -n {}",

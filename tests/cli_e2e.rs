@@ -126,14 +126,25 @@ fn route_mock(method: &str, target: &str, raw_req: &str) -> (u16, Value) {
             {
                 (
                     200,
-                    json!({"authenticated": true, "mode": "token", "kind": "code", "campus": false, "expires_at": 1999999999}),
+                    json!({"authenticated": true, "mode": "token", "kind": "code", "campus": false, "expires_at": 1999999999,
+                        "usage": {"day": "2026-12-10", "docs": 12, "docs_limit": 2000, "searches": 1234, "searches_limit": 2000}}),
                 )
             } else {
                 (401, json!({"authenticated": false, "error": "未认证"}))
             }
         }
         ("GET", "/api/health") => (200, fx("health.json")),
-        ("GET", "/api/search") => (200, fx("search.json")),
+        ("GET", "/api/search") => {
+            // 按请求的 offset 回显，便于检查 `lith more`
+            let mut v = fx("search.json");
+            if let Some(off) = q("offset").and_then(|o| o.parse::<u64>().ok()) {
+                v["offset"] = json!(off);
+                if let Some(sort) = q("sort") {
+                    v["sort"] = json!(sort);
+                }
+            }
+            (200, v)
+        }
         ("GET", "/api/cases/search") => (200, fx("cases_search.json")),
         ("GET", "/api/cases/record/2024-08-2-103-008") => (200, fx("case_record.json")),
         ("GET", "/api/lookup") => {
@@ -152,6 +163,12 @@ fn route_mock(method: &str, target: &str, raw_req: &str) -> (u16, Value) {
             }
         }
         ("GET", "/api/doc/2024/2453205") => (200, fx("doc.json")),
+        // 经试用站网关时，rid 是 13 位编码
+        ("GET", "/api/doc/2024/k3vq8x2m9tpa4") => {
+            let mut d = fx("doc.json");
+            d["rid"] = json!("k3vq8x2m9tpa4");
+            (200, d)
+        }
         ("GET", "/api/doc/2024/2453205/related") => (200, fx("related.json")),
         ("POST", "/api/search/similar") => (200, fx("similar.json")),
         ("GET", "/api/facets") => (200, fx("facets.json")),
@@ -335,6 +352,20 @@ fn end_to_end_cli_flows_and_projection_and_exit_codes() {
     assert_eq!(strict_err.exit_code(), 2);
 
     // 7. doc show：默认（给程序读）只给本院认为和主文——0.1.0 因段名写错漏掉了主文
+    let coded = run(
+        b,
+        &[
+            "doc",
+            "show",
+            "https://lithica.kawaro.space/doc/2024/k3vq8x2m9tpa4",
+        ],
+    )
+    .unwrap();
+    assert!(coded.contains("2024/k3vq8x2m9tpa4"), "{coded}");
+    assert!(
+        coded.contains("`lith doc show 2024/k3vq8x2m9tpa4 --full`"),
+        "{coded}"
+    );
     let brief = run(b, &["doc", "show", "2024/2453205"]).unwrap();
     assert!(brief.contains("## 本院认为"), "{brief}");
     assert!(brief.contains("## 主文"), "{brief}");
@@ -629,6 +660,11 @@ fn binary_auth_code_login_permissions_and_exit_codes() {
     let st_text = String::from_utf8_lossy(&run_bin(b, &["auth", "status"]).stdout).to_string();
     assert!(st_text.contains("身份：已登录"), "{st_text}");
     assert!(st_text.contains("裁判文书 101,994,272 篇"), "{st_text}");
+    assert!(
+        st_text
+            .contains("今日用量：全文 12 / 2,000 篇 · 检索 1,234 / 2,000 次（北京时间 0 点清零）"),
+        "{st_text}"
+    );
     assert!(st_text.contains("权威案例 29,038 篇"), "{st_text}");
 
     // 保存的令牌只发给签发它的服务
@@ -645,4 +681,73 @@ fn binary_auth_code_login_permissions_and_exit_codes() {
     assert!(!cred_file.exists());
 
     let _ = std::fs::remove_dir_all(&cfg_dir);
+}
+
+#[test]
+fn binary_numbered_results_and_more() {
+    let srv = MockServer::start();
+    let cache = std::env::temp_dir().join(format!("lith-e2e-cache-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&cache);
+    let bin = env!("CARGO_BIN_EXE_lith");
+    let run_bin = |args: &[&str]| {
+        let out = std::process::Command::new(bin)
+            .env("LITH_CACHE_DIR", &cache)
+            .env("LITH_API_BASE", &srv.base_url)
+            .env_remove("LITH_TOKEN")
+            .env_remove("LITH_NO_HISTORY")
+            .args(args)
+            .output()
+            .unwrap();
+        (
+            out.status.code(),
+            String::from_utf8_lossy(&out.stdout).to_string(),
+            String::from_utf8_lossy(&out.stderr).to_string(),
+        )
+    };
+
+    // 还没有检索过
+    let (code, _, err) = run_bin(&["doc", "show", "1"]);
+    assert_eq!(code, Some(4), "{err}");
+    assert!(err.contains("还没有可以按编号打开的结果"), "{err}");
+
+    let (code, out, _) = run_bin(&["doc", "search", "砍头息", "--sort", "date_desc", "-n", "3"]);
+    assert_eq!(code, Some(0));
+    assert!(out.contains("3. "), "{out}");
+
+    // 第 3 条是 2024/2453205；打开时说明来源，其余选项照传
+    let (code, out, err) = run_bin(&["doc", "show", "3", "--cites"]);
+    assert_eq!(code, Some(0), "{err}");
+    assert!(
+        out.starts_with("（上一次 `lith doc search 砍头息 --sort date_desc -n 3` 的第 3 条："),
+        "{out}"
+    );
+    assert!(out.contains("引用法条"), "{out}");
+
+    // 打开单篇不覆盖检索记录；超出范围给出说明
+    let (code, _, err) = run_bin(&["doc", "show", "7"]);
+    assert_eq!(code, Some(4));
+    assert!(err.contains("列出的是第 1–3 条，没有第 7 条"), "{err}");
+
+    // 一次最多 10 条
+    let (code, _, err) = run_bin(&["doc", "show", "1-11"]);
+    assert_eq!(code, Some(2), "{err}");
+
+    // lith more：同样的检索式和选项，offset 往后移
+    let (code, out, err) = run_bin(&["more", "--json=offset,sort"]);
+    assert_eq!(code, Some(0), "{err}");
+    let v: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(v["offset"], 3);
+    assert_eq!(v["sort"], "date_desc");
+
+    // 关闭记录
+    let out = std::process::Command::new(bin)
+        .env("LITH_CACHE_DIR", &cache)
+        .env("LITH_API_BASE", &srv.base_url)
+        .env("LITH_NO_HISTORY", "1")
+        .args(["doc", "show", "1"])
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(2));
+
+    let _ = std::fs::remove_dir_all(&cache);
 }

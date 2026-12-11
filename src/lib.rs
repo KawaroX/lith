@@ -5,6 +5,7 @@ pub mod cmd;
 pub mod config;
 pub mod diff;
 pub mod error;
+pub mod history;
 pub mod parse;
 pub mod project;
 pub mod render;

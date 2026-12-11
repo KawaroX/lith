@@ -2,6 +2,7 @@ use crate::client::Client;
 use crate::cmd::{api, auth, doc, help, law, search};
 use crate::config::RuntimeConfig;
 use crate::error::{LithError, Result};
+use crate::history;
 use crate::project::{OutputOptions, parse_field_list};
 
 #[derive(Debug, Default)]
@@ -84,8 +85,20 @@ pub fn run_args(raw_args: &[String]) -> Result<String> {
 
     let cfg = RuntimeConfig::load(global.api_base.as_deref(), global.api_prefix.as_deref())?;
     let client = Client::new(cfg);
+    history::begin(raw_args, &client.cfg.api_base);
 
     match rest[0].as_str() {
+        "more" => {
+            if rest.len() > 1 {
+                return Err(LithError::Usage(
+                    "`lith more` 不带参数：接着列出上一次结果的下一页。".into(),
+                ));
+            }
+            // 这次给的输出选项（如 --json、--pretty）接在后面，覆盖上一次的
+            let mut args = history::next_page_args(&client.cfg.api_base)?;
+            args.extend(raw_args.iter().filter(|a| a.as_str() != "more").cloned());
+            run_args(&args)
+        }
         "search" => dispatch_search(&client, &rest[1..], &global),
         "doc" => dispatch_doc(&client, &rest[1..], &global),
         "law" => dispatch_law(&client, &rest[1..], &global),
@@ -367,6 +380,7 @@ fn dispatch_doc_search(client: &Client, args: &[String], g: &GlobalArgs) -> Resu
 }
 
 fn dispatch_doc_show(client: &Client, args: &[String], g: &GlobalArgs) -> Result<String> {
+    history::keep_previous();
     let mut force_case_no = false;
     let mut force_doc_id = false;
     let mut sec = None;
@@ -451,6 +465,9 @@ fn dispatch_doc_show(client: &Client, args: &[String], g: &GlobalArgs) -> Result
         pos.push(a.clone());
         i += 1;
     }
+    if pos.len() == 1 && history::is_number_ref(&pos[0]) {
+        return open_by_number(client, &pos[0], args, g);
+    }
     doc::run_doc_show(
         client,
         doc::DocShowArgs {
@@ -468,6 +485,54 @@ fn dispatch_doc_show(client: &Client, args: &[String], g: &GlobalArgs) -> Result
         },
         &g.out,
     )
+}
+
+/// `lith doc show 3`、`lith law show 1-3`：按上一次列表的编号打开，其余选项照传。
+/// 编号对应法条就按法条打开，对应文书就按文书打开，与用的是 `doc show` 还是 `law show` 无关。
+fn open_by_number(
+    client: &Client,
+    numbers: &str,
+    args: &[String],
+    g: &GlobalArgs,
+) -> Result<String> {
+    let items = history::resolve(numbers, &client.cfg.api_base)?;
+    let options: Vec<String> = args
+        .iter()
+        .filter(|a| a.as_str() != numbers)
+        .cloned()
+        .collect();
+    let human = crate::render::mode(&g.out) == crate::render::Mode::Human;
+    let data = crate::render::mode(&g.out) == crate::render::Mode::Data;
+    let mut outs = Vec::new();
+    for it in items {
+        let mut sub_args: Vec<String> = it.args[2..].to_vec();
+        sub_args.extend(options.iter().cloned());
+        let text = match (it.args[0].as_str(), it.args[1].as_str()) {
+            ("law", "show") => dispatch_law_show(client, &sub_args, g)?,
+            _ => dispatch_doc_show(client, &sub_args, g)?,
+        };
+        outs.push(if data {
+            text
+        } else if human {
+            let origin = crate::term::paint(
+                &it.origin,
+                crate::term::Style::Dim,
+                crate::term::color_enabled(),
+            );
+            format!("{origin}\n\n{text}")
+        } else {
+            format!("（{}）\n\n{text}", it.origin)
+        });
+    }
+    Ok(if data && !g.out.jsonl && outs.len() > 1 {
+        format!("[{}]", outs.join(",\n"))
+    } else if data {
+        outs.join("\n")
+    } else if human {
+        outs.join("\n\n\n")
+    } else {
+        outs.join("\n\n---\n\n")
+    })
 }
 
 fn dispatch_doc_related(client: &Client, args: &[String], g: &GlobalArgs) -> Result<String> {
@@ -711,6 +776,7 @@ fn dispatch_law_search(client: &Client, args: &[String], g: &GlobalArgs) -> Resu
 }
 
 fn dispatch_law_show(client: &Client, args: &[String], g: &GlobalArgs) -> Result<String> {
+    history::keep_previous();
     let mut at = None;
     let mut version = None;
     let mut toc = false;
@@ -758,6 +824,9 @@ fn dispatch_law_show(client: &Client, args: &[String], g: &GlobalArgs) -> Result
         }
         pos.push(a.clone());
         i += 1;
+    }
+    if pos.len() == 1 && history::is_number_ref(&pos[0]) {
+        return open_by_number(client, &pos[0], args, g);
     }
     law::run_law_show(
         client,

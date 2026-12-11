@@ -27,6 +27,7 @@ irm https://github.com/KawaroX/lith/releases/latest/download/install.ps1 | iex
 ## 登录与访问规则
 
 - **北航、北师大校园网**：免登录直接使用，运行 `lith auth status` 确认连通即可。
+- **每日用量**：每个身份每天最多打开全文 2,000 篇、检索 2,000 次，北京时间 0 点清零；`lith auth status` 显示当天用量。
 - **校外网络**：需个人访问码（可在 [https://lithica.kawaro.space/apply](https://lithica.kawaro.space/apply) 申请），运行以下命令登录：
 
 ```bash
@@ -52,10 +53,16 @@ lith search 砍头息
 lith doc search '本院认为:"砍头息" 审级:高级' -n 5
 lith doc search '本院认为:"砍头息" 审级:高级' -n 5 --json=pkg,rid,case_no,court,judge_date,web_url
 
-# 打开文书（接受案号、pkg/rid、case/<编号>、32 位文书网编号或网页 URL）
+# 打开文书（接受案号、检索结果里的「包/编号」、case/<编号>、32 位文书网编号或网页 URL）
 lith doc show '（2020）桂民申6635号' --sec 本院认为,主文
-lith doc show 2020/10981651 --sec 本院认为 --fields selected_text --raw
-lith doc show 2020/10981651 --cites
+lith doc show '（2020）桂民申6635号' --sec 本院认为 --fields selected_text --raw
+lith doc show '（2020）桂民申6635号' --cites
+
+# 按编号打开上一次列出的结果；看下一页
+lith doc search 砍头息 --sort date_desc
+lith doc show 3                    # 第 3 条
+lith doc show 1-5                  # 一次打开几条（最多 10 条），也可以写 1,3,5
+lith more                          # 下一页，检索式和选项不变
 
 # 权威案例库检索
 lith doc search 醉酒驾驶 --type 指导性案例 --counts

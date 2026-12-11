@@ -30,9 +30,15 @@ pub const OVERVIEW_HELP: &str = r#"lith — 刻律 Lithica 命令行工具（中
             related <法规> <条号> [选项]      常与这一条一起引用的法条
             stats   <条文>... [选项]          1条：适用文书分布；2–3条：逐年适用趋势对比
 
+  lith more                                   上一次列表的下一页（检索式和选项不变）
   lith auth login | logout | status           登录管理（北航、北师大校园网内不需要登录）
   lith help syntax | agent                    检索语法速查与 Agent 调用规范
   lith api  <GET|POST> <路径> [选项]          直通服务端接口
+
+按编号打开：
+  列出结果后，`lith doc show 3` 打开第 3 条，`lith doc show 1-5` 或 `1,3,5` 一次打开几条（最多 10 条），
+  其余选项照传（如 `lith doc show 3 --sec 本院认为`）。编号对应法条时按法条打开，`lith law show 3` 同样可用。
+  在终端里每个窗口分开记，只记最近一次列表；设置 LITH_NO_HISTORY=1 不记。
 
 三种输出：
   终端阅读    在终端里运行时：对齐、折行、颜色，内容超过一屏时用分页器（less）显示
@@ -59,6 +65,8 @@ pub const OVERVIEW_HELP: &str = r#"lith — 刻律 Lithica 命令行工具（中
   NO_COLOR                设置后不输出颜色
   LITH_PAGER / PAGER      指定分页器（默认 less -FRX）；设为 cat 即不分页
   LITH_TOKEN              访问令牌，优先于 `lith auth login` 保存的凭证
+  LITH_NO_HISTORY         设为 1 时不记上一次的列表（按编号打开、lith more 不可用）
+  LITH_CACHE_DIR          上一次列表的存放目录（默认系统缓存目录下的 lith）
 
 说明：`lith` 是通过网络访问刻律服务的客户端；仓库里直接读本机索引的开发工具叫 `lith-local`。
 "#;
@@ -112,11 +120,16 @@ pub const AGENT_HELP: &str = r#"lith Agent 调用规范（面向 Claude Code / C
       lith doc search '本院认为:"砍头息"' -n 5 --json=pkg,rid,case_no,court,judge_date,web_url
     列表简写保留精简外层 `{"total": N, "hits": [...]}`；需无包装逐行流用 `--jsonl`。
   - 读取文书特定段落正文，配合 `--raw` 直接拿纯文本：
-      lith doc show 2019/7082777 --sec 本院认为,主文 --fields selected_text --raw
+      lith doc show '（2020）桂民申6635号' --sec 本院认为,主文 --fields selected_text --raw
+  - 文书编号写作 `包/编号`。经试用站访问时编号是 13 位编码（如 `2024/` 后接 13 位数字和小写字母），
+    直接从检索结果里取用，不能自己推算。
   - 用 `--list-fields` 可零网络开销查询任意子命令全部可用字段。
 
 2. 典型研究工作流（克制并发，优先切片）
   - 严禁同时并发多个重查询（服务端全站共享 4 个重查询槽位，单身份重查询默认 30 次/分钟）。
+  - 试用站每个身份每天最多打开全文 2,000 篇、检索 2,000 次（北京时间 0 点清零），`lith auth status` 可查当天用量。
+  - 按编号打开（`lith doc show 3`）和 `lith more` 依赖上一次的列表；没有终端的调用共用一份记录，
+    同时运行多个任务时会互相覆盖，所以程序调用请直接用结果里的编号（`包/编号`、`case/…`）。
   - 找案：先 `lith doc stats '<检索式>' --by year,level,cites` 摸清全库分布与核心法条，再 `lith doc search` 取 Top N。
   - 读案：先 `lith doc show <案号>`（输出不是终端时默认只给基本信息、本院认为、主文和引用法条），
           再按需 `--sec 查明`、`--para 0..10` 或 `--chars 4000..8000` 续读。
@@ -124,7 +137,7 @@ pub const AGENT_HELP: &str = r#"lith Agent 调用规范（面向 Claude Code / C
           （不给 --at 时取现行版本；法规已废止时取废止前最后施行的版本，并在输出里说明），
           再 `lith law history 刑法 133之1 --diff` 看历次修订，
           用 `lith law related <法规> <条号>` 挖高频配套司法解释。
-  - 引证：始终在回复中附上 `web_url`（如 https://lithica.kawaro.space/doc/2019/7082777），方便人工核对。
+  - 引证：始终在回复中附上结果里的 `web_url`，方便人工核对。
 
 3. 统一退出码（0–7）
   0 成功

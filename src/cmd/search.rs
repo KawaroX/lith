@@ -3,7 +3,7 @@ use crate::cmd::law::law_article_hit;
 use crate::error::{LithError, Result};
 use crate::parse::{COMBINED_CASE_CATEGORIES, clean_case_query};
 use crate::project::{FieldSpec, OutputOptions};
-use crate::render::{case_hit, doc_hit, emit, plain_terms, shell_quote, str_or};
+use crate::render::{case_hit, doc_hit, emit, plain_terms, rid_of, shell_quote, str_or};
 use crate::term::{Rich, Style};
 use crate::view::{Block, View, fmt_n};
 use serde_json::{Value, json};
@@ -103,7 +103,7 @@ pub fn run_combined_search(
     if let Some(arr) = docs_val.get_mut("hits").and_then(|x| x.as_array_mut()) {
         for h in arr {
             let pkg = h.get("pkg").and_then(|x| x.as_str()).unwrap_or("");
-            let rid = h.get("rid").and_then(|x| x.as_u64()).unwrap_or(0);
+            let rid = rid_of(&h["rid"]);
             if !pkg.is_empty() {
                 let url = client.cfg.web_url(&format!("doc/{pkg}/{rid}"));
                 if let Some(obj) = h.as_object_mut() {
@@ -161,6 +161,8 @@ fn render_combined(v: &Value, terms: &[String]) -> View {
         ));
     }
 
+    // 三部分连续编号，`lith doc show 5` 只对应一条
+    let mut base = laws.len();
     view.heading("权威案例", Some(format!("共 {} 篇", fmt_n(total("cases")))));
     let cases = hits("cases");
     if cases.is_empty() {
@@ -170,11 +172,12 @@ fn render_combined(v: &Value, terms: &[String]) -> View {
             cases
                 .iter()
                 .enumerate()
-                .map(|(i, h)| case_hit(h, i + 1, terms))
+                .map(|(i, h)| case_hit(h, base + i + 1, terms))
                 .collect(),
         ));
     }
 
+    base += cases.len();
     view.heading("裁判文书", Some(format!("共 {} 篇", fmt_n(total("docs")))));
     let docs = hits("docs");
     if docs.is_empty() {
@@ -183,7 +186,7 @@ fn render_combined(v: &Value, terms: &[String]) -> View {
         view.push(Block::Hits(
             docs.iter()
                 .enumerate()
-                .map(|(i, h)| doc_hit(h, i + 1))
+                .map(|(i, h)| doc_hit(h, base + i + 1))
                 .collect(),
         ));
     }

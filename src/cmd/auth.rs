@@ -44,6 +44,7 @@ pub const AUTH_STATUS_SPEC: FieldSpec = FieldSpec {
         "expires_at",
         "expires_at_cst",
         "credentials_path",
+        "usage",
         "server",
     ],
     item_key: None,
@@ -162,26 +163,29 @@ pub fn run_status(client: &Client, opts: &OutputOptions) -> Result<String> {
         return Ok(AUTH_STATUS_SPEC.format_list());
     }
     let cred_path = credentials_path().ok().map(|p| p.display().to_string());
-    let (authenticated, mode, kind, campus, srv_exp) = match client.get_json("/auth/whoami", &[]) {
-        Ok(v) => (
-            v.get("authenticated")
-                .and_then(|b| b.as_bool())
-                .unwrap_or(true),
-            v.get("mode").and_then(|s| s.as_str()).map(String::from),
-            v.get("kind").and_then(|s| s.as_str()).map(String::from),
-            v.get("campus").and_then(|b| b.as_bool()).unwrap_or(false),
-            v.get("expires_at").and_then(|n| n.as_i64()),
-        ),
-        // 直连 lithica-server 时没有登录网关，也就没有 `/auth/whoami`
-        Err(crate::error::LithError::NotFound(_)) => (
-            true,
-            Some("direct".into()),
-            Some("direct".into()),
-            false,
-            None,
-        ),
-        Err(e) => return Err(e),
-    };
+    let (authenticated, mode, kind, campus, srv_exp, usage) =
+        match client.get_json("/auth/whoami", &[]) {
+            Ok(v) => (
+                v.get("authenticated")
+                    .and_then(|b| b.as_bool())
+                    .unwrap_or(true),
+                v.get("mode").and_then(|s| s.as_str()).map(String::from),
+                v.get("kind").and_then(|s| s.as_str()).map(String::from),
+                v.get("campus").and_then(|b| b.as_bool()).unwrap_or(false),
+                v.get("expires_at").and_then(|n| n.as_i64()),
+                v.get("usage").cloned().unwrap_or(Value::Null),
+            ),
+            // 直连 lithica-server 时没有登录网关，也就没有 `/auth/whoami`
+            Err(crate::error::LithError::NotFound(_)) => (
+                true,
+                Some("direct".into()),
+                Some("direct".into()),
+                false,
+                None,
+                Value::Null,
+            ),
+            Err(e) => return Err(e),
+        };
 
     let health = client.get_json("/health", &[]).ok();
     let expires_at = srv_exp.or(client.cfg.expires_at);
@@ -197,10 +201,30 @@ pub fn run_status(client: &Client, opts: &OutputOptions) -> Result<String> {
         "expires_at": expires_at,
         "expires_at_cst": expires_at_cst,
         "credentials_path": cred_path,
+        "usage": usage,
         "server": health,
     });
 
     emit(&val, &AUTH_STATUS_SPEC, opts, render_status, None)
+}
+
+/// 登录网关按身份记的当天用量：「全文 12 / 2,000 篇 · 检索 30 / 2,000 次」
+fn usage_line(u: &Value) -> Option<String> {
+    let part = |used: &str, limit: &str, unit: &str, name: &str| {
+        let n = u[used].as_u64()?;
+        Some(match u[limit].as_u64() {
+            Some(l) => format!("{name} {} / {} {unit}", fmt_n(n), fmt_n(l)),
+            None => format!("{name} {} {unit}（不限）", fmt_n(n)),
+        })
+    };
+    let parts: Vec<String> = [
+        part("docs", "docs_limit", "篇", "全文"),
+        part("searches", "searches_limit", "次", "检索"),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    (!parts.is_empty()).then(|| format!("{}（北京时间 0 点清零）", parts.join(" · ")))
 }
 
 fn render_status(v: &Value) -> View {
@@ -239,6 +263,9 @@ fn render_status(v: &Value) -> View {
         if let Some(exp) = v["expires_at_cst"].as_str() {
             fields.push(("有效期至".into(), Rich::from(format!("{exp}（北京时间）"))));
         }
+    }
+    if let Some(line) = usage_line(&v["usage"]) {
+        fields.push(("今日用量".into(), Rich::from(line)));
     }
     if let Some(h) = v.get("server").filter(|x| !x.is_null()) {
         let mut parts = Vec::new();

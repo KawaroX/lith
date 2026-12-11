@@ -3,7 +3,11 @@ use crate::error::{LithError, Result};
 /// 文书定位标识（统一 `doc show` 入口，接受网页路径、案号、文书网编号）
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DocTarget {
-    PkgRid { pkg: String, rid: u64 },
+    /// rid 直连检索服务时是整数，经试用站网关是 13 位编码
+    PkgRid {
+        pkg: String,
+        rid: String,
+    },
     Case(String),
     DocId(String),
     CaseNo(String),
@@ -108,11 +112,11 @@ pub fn parse_doc_target(raw: &str, force_case_no: bool, force_doc_id: bool) -> R
         && pkg
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
-        && let Ok(rid) = rid_s.parse::<u64>()
+        && is_rid(rid_s)
     {
         return Ok(DocTarget::PkgRid {
             pkg: pkg.to_string(),
-            rid,
+            rid: rid_s.to_string(),
         });
     }
 
@@ -121,6 +125,14 @@ pub fn parse_doc_target(raw: &str, force_case_no: bool, force_doc_id: bool) -> R
     }
 
     Ok(DocTarget::CaseNo(trimmed.to_string()))
+}
+
+/// 包内编号：整数，或试用站网关发出的 13 位编码（数字与小写字母）
+fn is_rid(s: &str) -> bool {
+    (!s.is_empty() && s.len() <= 20 && s.bytes().all(|b| b.is_ascii_digit()))
+        || (s.len() == 13
+            && s.bytes()
+                .all(|b| b.is_ascii_digit() || b.is_ascii_lowercase()))
 }
 
 fn is_hex_doc_id(s: &str) -> bool {
@@ -577,19 +589,40 @@ mod tests {
     }
 
     #[test]
+    fn parses_gateway_document_codes() {
+        assert_eq!(
+            parse_doc_target(
+                "https://lithica.kawaro.space/doc/2024/k3vq8x2m9tpa4",
+                false,
+                false
+            )
+            .unwrap(),
+            DocTarget::PkgRid {
+                pkg: "2024".into(),
+                rid: "k3vq8x2m9tpa4".into()
+            }
+        );
+        // 不是 13 位编码也不是整数的，按案号处理
+        assert!(matches!(
+            parse_doc_target("2024/abc", false, false).unwrap(),
+            DocTarget::CaseNo(_)
+        ));
+    }
+
+    #[test]
     fn parses_doc_targets() {
         assert_eq!(
             parse_doc_target("2019/7082777", false, false).unwrap(),
             DocTarget::PkgRid {
                 pkg: "2019".into(),
-                rid: 7082777
+                rid: "7082777".into()
             }
         );
         assert_eq!(
             parse_doc_target("https://lithica.kawaro.space/doc/2021s/42", false, false).unwrap(),
             DocTarget::PkgRid {
                 pkg: "2021s".into(),
-                rid: 42
+                rid: "42".into()
             }
         );
         assert_eq!(

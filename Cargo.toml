@@ -2,7 +2,7 @@
 name = "lith"
 description = "刻律 Lithica 命令行客户端（中文法律数据库 CLI；终端阅读、Agent 调用与 JSON 分析三种输出）"
 edition = "2024"
-version = "0.2.0"
+version = "0.3.0"
 license = "Apache-2.0"
 
 [lib]
