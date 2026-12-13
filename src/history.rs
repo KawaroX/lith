@@ -355,9 +355,10 @@ pub fn next_page_args(api_base: &str) -> Result<Vec<String>> {
 /// 记录里的命令，去掉连接与输出方式的选项，只留下人能认出来的部分
 fn display_command(args: &[String]) -> String {
     const WITH_VALUE: [&str; 4] = ["--api-base", "--api-prefix", "--max-chars", "--fields"];
-    const FLAGS: [&str; 5] = [
+    const FLAGS: [&str; 6] = [
         "--plain",
         "--pretty",
+        "--pager",
         "--no-pager",
         "--no-truncate",
         "--strict",
@@ -428,6 +429,7 @@ mod tests {
             "search".into(),
             "砍头 息".into(),
             "--plain".into(),
+            "--pager".into(),
         ]);
         assert_eq!(shown, "lith doc search '砍头 息'");
     }

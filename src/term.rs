@@ -393,7 +393,13 @@ pub fn sparkline(values: &[u64]) -> String {
         .collect()
 }
 
-/// 把内容交给分页器（默认 `less -FRX`：一屏放得下就直接输出、保留颜色、退出后内容留在屏幕上）。
+/// less 底部的提示行（`-Ps`）：未到末尾时显示已读百分比（已知时）和翻页按键，到末尾时显示「已到末尾」。
+/// 提示行语法里 `?x…:….` 是条件，`%pB` 是底行所在位置的百分比，`\%` 是百分号本身。
+const LESS_PROMPT: &str =
+    "-Ps?e已到末尾　b 上一页 · q 退出:?pB%pB\\%　.空格 下一页 · b 上一页 · / 搜索 · q 退出.";
+
+/// 把内容交给分页器（`--pager` 时调用；默认 `less -FRX`：一屏放得下就直接输出、保留颜色、退出后内容留在屏幕上）。
+/// 用户没有自己配置 less（未设 `LESS`、命令里没有 `-P`）时，底部提示行写明翻页和退出的按键。
 /// 分页器不可用时返回 false，由调用方直接打印。
 pub fn page(text: &str) -> bool {
     use std::io::Write;
@@ -416,10 +422,20 @@ pub fn page(text: &str) -> bool {
     if prog == "cat" {
         return false;
     }
+    let args: Vec<&str> = parts.collect();
     let mut cmd = Command::new(prog);
-    cmd.args(parts).stdin(Stdio::piped());
+    cmd.args(&args).stdin(Stdio::piped());
     if std::env::var_os("LESS").is_none() {
         cmd.env("LESS", "FRX");
+        let is_less = std::path::Path::new(prog)
+            .file_stem()
+            .is_some_and(|s| s == "less");
+        let has_prompt = args
+            .iter()
+            .any(|a| a.starts_with("-P") || a.starts_with("--prompt"));
+        if is_less && !has_prompt {
+            cmd.arg(LESS_PROMPT);
+        }
     }
     let Ok(mut child) = cmd.spawn() else {
         return false;

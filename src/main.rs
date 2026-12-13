@@ -10,8 +10,8 @@ fn main() -> ExitCode {
             if out.text.is_empty() {
                 return ExitCode::SUCCESS;
             }
-            // 终端里内容超过一屏时交给分页器
-            if out.human && !out.no_pager && std::io::stdout().is_terminal() {
+            // 默认直接输出；加了 --pager 且在终端里、内容超过一屏时交给分页器
+            if out.human && out.pager && std::io::stdout().is_terminal() {
                 let term = Term::detect();
                 if out.text.lines().count() + 1 > term.height && lith::term::page(&out.text) {
                     return ExitCode::SUCCESS;

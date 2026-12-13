@@ -78,7 +78,8 @@ pub struct OutputOptions {
     pub plain: bool,
     /// 输出被管道读取时也按终端阅读排版
     pub pretty: bool,
-    pub no_pager: bool,
+    /// 终端里内容超过一屏时用分页器显示（`--pager`）
+    pub pager: bool,
     pub max_chars: Option<usize>,
     pub no_truncate: bool,
 }

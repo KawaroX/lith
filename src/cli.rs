@@ -18,18 +18,33 @@ pub struct Output {
     pub text: String,
     /// 按终端阅读排版（`main` 据此决定是否用分页器）
     pub human: bool,
-    pub no_pager: bool,
+    /// 用户要求分页（`--pager`）
+    pub pager: bool,
 }
 
 /// `main()` 的入口：返回输出文字与排版方式
 pub fn run(raw_args: &[String]) -> Result<Output> {
-    let no_pager = raw_args.iter().any(|a| a == "--no-pager");
+    let pager = wants_pager(raw_args);
     let text = run_args(raw_args)?;
     Ok(Output {
         text,
         human: crate::render::took_human_layout(),
-        no_pager,
+        pager,
     })
+}
+
+/// 默认不分页；`--pager` 与 `--no-pager` 都出现时以后出现的为准，`--` 之后的参数不算
+pub fn wants_pager(raw_args: &[String]) -> bool {
+    raw_args
+        .iter()
+        .take_while(|a| a.as_str() != "--")
+        .filter_map(|a| match a.as_str() {
+            "--pager" => Some(true),
+            "--no-pager" => Some(false),
+            _ => None,
+        })
+        .last()
+        .unwrap_or(false)
 }
 
 /// 主分发函数（集成测试直接调用）
@@ -162,8 +177,13 @@ fn try_parse_global(args: &[String], i: usize, g: &mut GlobalArgs) -> Result<Opt
         g.out.pretty = true;
         return Ok(Some(1));
     }
+    if a == "--pager" {
+        g.out.pager = true;
+        return Ok(Some(1));
+    }
+    // 0.4.0 及以前默认分页时的开关，保留以免已有的命令报错
     if a == "--no-pager" {
-        g.out.no_pager = true;
+        g.out.pager = false;
         return Ok(Some(1));
     }
     if a == "--no-truncate" {
@@ -1160,4 +1180,23 @@ fn dispatch_api(client: &Client, args: &[String], g: &GlobalArgs) -> Result<Stri
         body.as_deref(),
         &g.out,
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::wants_pager;
+
+    fn args(list: &[&str]) -> Vec<String> {
+        list.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn pager_is_opt_in() {
+        assert!(!wants_pager(&args(&["doc", "show", "1"])));
+        assert!(wants_pager(&args(&["doc", "show", "1", "--pager"])));
+        assert!(!wants_pager(&args(&["doc", "show", "1", "--no-pager"])));
+        assert!(!wants_pager(&args(&["--pager", "doc", "show", "1", "--no-pager"])));
+        assert!(wants_pager(&args(&["--no-pager", "doc", "show", "1", "--pager"])));
+        assert!(!wants_pager(&args(&["search", "--", "--pager"])));
+    }
 }

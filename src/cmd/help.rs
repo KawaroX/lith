@@ -42,7 +42,7 @@ pub const OVERVIEW_HELP: &str = r#"lith — 刻律 Lithica 命令行工具（中
   在终端里每个窗口分开记，只记最近一次列表；设置 LITH_NO_HISTORY=1 不记。
 
 三种输出：
-  终端阅读    在终端里运行时：对齐、折行、颜色，内容超过一屏时用分页器（less）显示
+  终端阅读    在终端里运行时：对齐、折行、颜色，直接输出；加 --pager 时内容超过一屏用分页器（less）显示
   文字        输出被管道或程序读取时：紧凑的 Markdown，默认最多 8,000 字，超出时给出接着读的命令
   JSON        加 --json 等选项时：完整的结构化数据，供程序分析
 
@@ -55,7 +55,7 @@ pub const OVERVIEW_HELP: &str = r#"lith — 刻律 Lithica 命令行工具（中
   --list-fields           列出当前子命令可用的字段（不发网络请求）
   --plain                 在终端里也输出文字（Markdown）
   --pretty                被管道读取时也按终端阅读排版（例如 `lith ... --pretty | less -R`）
-  --no-pager              不用分页器，直接输出
+  --pager                 内容超过一屏时用分页器（less）显示，空格翻页、q 退出
   --max-chars <N>         文字输出的字数上限（默认 8000）
   --no-truncate           文字输出不截断
   --strict                严格模式（例如案例库遇到文书专用筛选时直接报错）
@@ -64,7 +64,7 @@ pub const OVERVIEW_HELP: &str = r#"lith — 刻律 Lithica 命令行工具（中
 
 环境变量：
   NO_COLOR                设置后不输出颜色
-  LITH_PAGER / PAGER      指定分页器（默认 less -FRX）；设为 cat 即不分页
+  LITH_PAGER / PAGER      加 --pager 时使用的分页器（默认 less -FRX）
   LITH_TOKEN              访问令牌，优先于 `lith auth login` 保存的凭证
   LITH_NO_HISTORY         设为 1 时不记上一次的列表（按编号打开、lith more 不可用）
   LITH_CACHE_DIR          上一次列表的存放目录（默认系统缓存目录下的 lith）
