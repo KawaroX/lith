@@ -1037,6 +1037,27 @@ fn law_doc_meta(d: &Value) -> Vec<String> {
     meta
 }
 
+/// 整部法规检索结果的一条
+pub fn law_whole_hit(h: &Value, n: usize) -> Hit {
+    let d = &h["document"];
+    let status = str_or(d, "status", "");
+    let mut meta = law_doc_meta(d);
+    meta.retain(|m| !m.ends_with(" 公布"));
+    Hit {
+        n,
+        title: str_or(d, "title", "").to_string(),
+        tag: if is_current(status) {
+            None
+        } else {
+            status_tag(status)
+        },
+        id: opt_str(d, "version_id").map(String::from),
+        meta,
+        body: whole_snippet(h),
+        extra: Vec::new(),
+    }
+}
+
 fn render_law_whole_search(v: &Value, scope: &str) -> View {
     let mut view = View::new();
     let hits = v["hits"].as_array().map(Vec::as_slice).unwrap_or(&[]);
@@ -1056,25 +1077,7 @@ fn render_law_whole_search(v: &Value, scope: &str) -> View {
     let items: Vec<Hit> = hits
         .iter()
         .enumerate()
-        .map(|(i, h)| {
-            let d = &h["document"];
-            let status = str_or(d, "status", "");
-            let mut meta = law_doc_meta(d);
-            meta.retain(|m| !m.ends_with(" 公布"));
-            Hit {
-                n: offset + i + 1,
-                title: str_or(d, "title", "").to_string(),
-                tag: if is_current(status) {
-                    None
-                } else {
-                    status_tag(status)
-                },
-                id: opt_str(d, "version_id").map(String::from),
-                meta,
-                body: whole_snippet(h),
-                extra: Vec::new(),
-            }
-        })
+        .map(|(i, h)| law_whole_hit(h, offset + i + 1))
         .collect();
     let first = items[0].id.clone().unwrap_or_default();
     view.push(Block::Hits(items));

@@ -259,7 +259,10 @@ fn parse_usize(raw: &str, name: &str) -> Result<usize> {
 // ---------- `lith search` ----------
 
 fn dispatch_search(client: &Client, args: &[String], g: &GlobalArgs) -> Result<String> {
-    let mut limit = 5usize;
+    let mut limit = 10usize;
+    let mut offset = 0usize;
+    let mut literal = false;
+    let mut replay = None;
     let mut pos = Vec::new();
     let mut i = 0;
     let mut after_dd = false;
@@ -271,13 +274,28 @@ fn dispatch_search(client: &Client, args: &[String], g: &GlobalArgs) -> Result<S
                 i += 1;
                 continue;
             }
+            if a == "--literal" {
+                literal = true;
+                i += 1;
+                continue;
+            }
+            if let Some((v, step)) = opt_eq_or_next(args, i, "--replay")? {
+                replay = Some(v.to_string());
+                i += step;
+                continue;
+            }
             if a == "-h" || a == "--help" {
-                return Ok("用法：lith search <检索式> [-n <每类条数，默认5>]\n串行查询法条、权威案例、裁判文书各前 N 条及各自命中总数。".into());
+                return Ok("用法：lith search <检索式> [-n <条数，默认10>] [--offset <从第几条起>] [--literal] [--replay <摘要>]\n裁判文书、权威案例、法规和条文按相关程度排成一列，最多列出前 300 条，`lith more` 看下一页。\n几个词用空格隔开时，词都有的在前，缺词的写明缺哪个。写了检索语法的按原式执行。\n--literal 不写语法也按原文执行，--replay 核对上次返回的检索摘要。".into());
             }
             if let Some((v, step)) =
                 opt_eq_or_next(args, i, "-n")?.or(opt_eq_or_next(args, i, "--limit")?)
             {
                 limit = parse_usize(v, "--limit")?;
+                i += step;
+                continue;
+            }
+            if let Some((v, step)) = opt_eq_or_next(args, i, "--offset")? {
+                offset = parse_usize(v, "--offset")?;
                 i += step;
                 continue;
             }
@@ -288,7 +306,17 @@ fn dispatch_search(client: &Client, args: &[String], g: &GlobalArgs) -> Result<S
         pos.push(a.clone());
         i += 1;
     }
-    search::run_combined_search(client, &pos.join(" "), limit, &g.out)
+    search::run_combined_search(
+        client,
+        &search::SearchArgs {
+            query: pos.join(" "),
+            limit,
+            offset,
+            literal,
+            replay,
+        },
+        &g.out,
+    )
 }
 
 // ---------- `lith doc` ----------

@@ -134,6 +134,31 @@ fn route_mock(method: &str, target: &str, raw_req: &str) -> (u16, Value) {
             }
         }
         ("GET", "/api/health") => (200, fx("health.json")),
+        // 载入了综合检索包的服务：按 offset、limit 取一页
+        ("GET", "/api/search/combined") if q("q").as_deref() == Some("民法典") && q("v").as_deref() == Some("7") => {
+            let all = [
+                json!({"kind":"law","hit":fx("law_whole.json")["hits"][0],"reason":"名称匹配","same_total":12}),
+                json!({"kind":"case","hit":fx("cases_search.json")["hits"][0],"reason":"未出现“民法典”","missing":["民法典"]}),
+                json!({"kind":"document","hit":fx("search.json")["hits"][0],"reason":"含全部检索词","same_total":3}),
+            ];
+            let n = |k: &str| q(k).and_then(|v| v.parse::<usize>().ok()).unwrap();
+            let (from, to) = (n("offset").min(3), (n("offset") + n("limit")).min(3));
+            (
+                200,
+                json!({"query": "民法典", "literal": q("literal").as_deref()==Some("true"), "strict": false,
+                    "replay": q("replay"), "warnings": [], "interpretation": "“民典”已按“民法典”检索。",
+                    "routes": [{"route": {"source": "document"}}, {"route": {"source": "case"}, "total": 1234}],
+                    "more": to < 3, "hits": all[from..to]}),
+            )
+        }
+        // 没有载入的：不认得 v=7，另按原来的做法返回全部
+        ("GET", "/api/search/combined") if q("q").as_deref() == Some("劳动法") && q("v").is_none() => (
+            200,
+            json!({"query": "劳动法", "literal": false, "warnings": [], "hits": [
+                {"kind":"law","hit":fx("law_whole.json")["hits"][0],"reason":"法规名称完整匹配"},
+                {"kind":"case","hit":fx("cases_search.json")["hits"][0],"reason":"裁判要旨"}
+            ]}),
+        ),
         ("GET", "/api/search") => {
             // 按请求的 offset 回显，便于检查 `lith more`
             let mut v = fx("search.json");
@@ -266,7 +291,24 @@ fn end_to_end_cli_flows_and_projection_and_exit_codes() {
     let search = fx("search.json");
     let doc = fx("doc.json");
 
-    // 1. 综合检索：三个小节，数字带千分位，没有装饰符号
+    let ranked = run(b, &["search", "民法典", "--literal", "--replay", "record", "--json"]).unwrap();
+    let ranked:Value=serde_json::from_str(&ranked).unwrap();
+    assert_eq!(ranked["literal"],true);
+    assert_eq!(ranked["replay"],"record");
+    assert_eq!(ranked["hits"][0]["kind"],"law");
+    assert!(ranked["hits"][2]["hit"]["web_url"].as_str().unwrap().contains("/doc/"), "{ranked}");
+    let text = run(b, &["search", "民法典", "-n", "1"]).unwrap();
+    assert!(text.contains("名称匹配") && !text.contains("未出现"), "{text}");
+    for part in ["含全部检索词：权威案例 1,234 篇", "“民典”已按“民法典”检索。", "各地的相应规定 12 部", "lith more"] {
+        assert!(text.contains(part), "缺 {part}：{text}");
+    }
+    let text = run(b, &["search", "民法典", "--offset", "1"]).unwrap();
+    assert!(text.contains("未出现“民法典”") && text.contains("内容几乎相同的另有 3 篇") && !text.contains("lith more"), "{text}");
+    let text = run(b, &["search", "劳动法", "-n", "1"]).unwrap();
+    assert!(text.contains("法规名称完整匹配") && !text.contains("裁判要旨"), "{text}");
+    assert!(run(b, &["search", "民法典", "--offset", "300"]).is_err());
+
+    // 1. 旧服务兼容：三个小节，数字带千分位，没有装饰符号
     let out = run(b, &["search", "砍头息"]).unwrap();
     let docs_total = lith::view::fmt_n(search["total"].as_u64().unwrap());
     assert!(out.contains("## 法条（共 3 条）"), "{out}");

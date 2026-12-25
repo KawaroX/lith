@@ -14,7 +14,7 @@ pub fn run_help(topic: Option<&str>) -> Result<String> {
 pub const OVERVIEW_HELP: &str = r#"lith — 刻律 Lithica 命令行工具（中文法律数据库）
 
 用法：
-  lith search <检索式>                        综合检索（法条 + 权威案例 + 裁判文书，串行请求）
+  lith search <检索式>                        综合检索（文书、案例、法规与条文统一排序，--literal 按原文）
 
   lith doc  search  <检索式> [选项]           文书检索（加 --type 切到权威案例库）
             show    <文书>   [选项]           打开文书（案号 / pkg/rid / case/<id> / 32位doc_id / 网页URL）
